@@ -1,33 +1,72 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PortalLayout } from './components/layout/PortalLayout';
 import { LoginPage } from './pages/LoginPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { StaffDashboardPage } from './pages/StaffDashboardPage';
-import { ClientDashboardPage } from './pages/ClientDashboardPage';
-import { ClientDetailPage, ClientsPage } from './pages/ClientsPage';
-import { StaffManagementPage } from './pages/StaffManagementPage';
-import { ContentCalendarPage } from './pages/ContentCalendarPage';
-import { ContentTrackerPage } from './pages/ContentTrackerPage';
-import { FeedPlannerPage } from './pages/FeedPlannerPage';
-import { PerformanceReportsPage } from './pages/PerformanceReportsPage';
-import { GrowthRecordsPage } from './pages/GrowthRecordsPage';
-import { TicketsPage } from './pages/TicketsPage';
-import { InvoicesPage } from './pages/InvoicesPage';
-import { SettingsProfilePage } from './pages/SettingsProfilePage';
 import { UserRole } from './types';
+
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+const StaffDashboardPage = lazy(() =>
+  import('./pages/StaffDashboardPage').then((m) => ({ default: m.StaffDashboardPage }))
+);
+const ClientDashboardPage = lazy(() =>
+  import('./pages/ClientDashboardPage').then((m) => ({ default: m.ClientDashboardPage }))
+);
+const ClientsPage = lazy(() =>
+  import('./pages/ClientsPage').then((m) => ({ default: m.ClientsPage }))
+);
+const ClientDetailPage = lazy(() =>
+  import('./pages/ClientsPage').then((m) => ({ default: m.ClientDetailPage }))
+);
+const StaffManagementPage = lazy(() =>
+  import('./pages/StaffManagementPage').then((m) => ({ default: m.StaffManagementPage }))
+);
+const ContentCalendarPage = lazy(() =>
+  import('./pages/ContentCalendarPage').then((m) => ({ default: m.ContentCalendarPage }))
+);
+const ContentTrackerPage = lazy(() =>
+  import('./pages/ContentTrackerPage').then((m) => ({ default: m.ContentTrackerPage }))
+);
+const FeedPlannerPage = lazy(() =>
+  import('./pages/FeedPlannerPage').then((m) => ({ default: m.FeedPlannerPage }))
+);
+const PerformanceReportsPage = lazy(() =>
+  import('./pages/PerformanceReportsPage').then((m) => ({ default: m.PerformanceReportsPage }))
+);
+const GrowthRecordsPage = lazy(() =>
+  import('./pages/GrowthRecordsPage').then((m) => ({ default: m.GrowthRecordsPage }))
+);
+const TicketsPage = lazy(() =>
+  import('./pages/TicketsPage').then((m) => ({ default: m.TicketsPage }))
+);
+const InvoicesPage = lazy(() =>
+  import('./pages/InvoicesPage').then((m) => ({ default: m.InvoicesPage }))
+);
+const SettingsProfilePage = lazy(() =>
+  import('./pages/SettingsProfilePage').then((m) => ({ default: m.SettingsProfilePage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
+      staleTime: 30_000,
       refetchOnWindowFocus: false,
     },
   },
 });
+
+function PageLoader() {
+  return (
+    <div className="flex items-center justify-center py-20 text-sm text-zinc-500">
+      Loading workspace...
+    </div>
+  );
+}
 
 function ProtectedRoute({
   allowedRoles,
@@ -40,7 +79,7 @@ function ProtectedRoute({
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500">
+      <div className="min-h-screen flex items-center justify-center bg-[#F9F9FB] text-sm text-zinc-500">
         Loading ROXFLOW...
       </div>
     );
@@ -56,7 +95,11 @@ function ProtectedRoute({
     return <Navigate to={fallback} replace />;
   }
 
-  return <PortalLayout>{children}</PortalLayout>;
+  return (
+    <PortalLayout>
+      <Suspense fallback={<PageLoader />}>{children}</Suspense>
+    </PortalLayout>
+  );
 }
 
 function RootRedirect() {

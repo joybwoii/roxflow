@@ -32,25 +32,28 @@ export async function calculateClientMonthlyMetrics(
   month: number,
   year: number
 ) {
-  const client = await Client.findById(clientId);
+  const [client, cycle, items, invoice] = await Promise.all([
+    Client.findById(clientId).lean(),
+    ClientServiceCycle.findOne({ clientId, month, year }).lean(),
+    ContentItem.find({ clientId, month, year }).select('publishingStatus').lean(),
+    Invoice.findOne({
+      clientId,
+      billingMonth: month,
+      billingYear: year,
+    })
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+
   if (!client) return null;
 
-  const cycle = await ClientServiceCycle.findOne({ clientId, month, year });
   const totalDeliverables = cycle ? cycle.deliverableTarget : client.monthlyDeliverableTarget;
-
-  const items = await ContentItem.find({ clientId, month, year });
   const postedCount = items.filter((i) => i.publishingStatus === 'POSTED').length;
   const pendingCount = Math.max(0, totalDeliverables - postedCount);
   const completionPercentage =
     totalDeliverables > 0
       ? Number(((postedCount / totalDeliverables) * 100).toFixed(2))
       : 0;
-
-  const invoice = await Invoice.findOne({
-    clientId,
-    billingMonth: month,
-    billingYear: year,
-  }).sort({ createdAt: -1 });
 
   return {
     clientId,
@@ -126,12 +129,17 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
         }),
       ]);
 
+    const metricsList = await Promise.all(
+      clients.map((c) => calculateClientMonthlyMetrics(c._id.toString(), month, year))
+    );
+
     let totalMonthlyDeliverables = 0;
     let totalPostedContent = 0;
     const clientRows = [];
 
-    for (const c of clients) {
-      const metrics = await calculateClientMonthlyMetrics(c._id.toString(), month, year);
+    for (let idx = 0; idx < clients.length; idx++) {
+      const c = clients[idx];
+      const metrics = metricsList[idx];
       if (metrics) {
         if (c.accountStatus === 'ACTIVE') {
           totalMonthlyDeliverables += metrics.totalDeliverables;
