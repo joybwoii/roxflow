@@ -191,7 +191,7 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => fillDemo('admin@userox.com', 'Admin@123')}
+                  onClick={() => fillDemo('adminxflow@gmail.com', 'xflow202799#')}
                   className="rounded-full bg-white border border-zinc-200 px-2 py-1.5 text-[11px] font-semibold text-zinc-700 hover:border-zinc-900 cursor-pointer transition-colors"
                 >
                   Admin

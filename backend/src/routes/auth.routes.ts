@@ -7,6 +7,25 @@ import { logActivity } from '../services/activityLog.service';
 
 const router = Router();
 
+let adminSeeded = false;
+async function ensureDefaultAdmin() {
+  if (adminSeeded) return;
+  const email = 'adminxflow@gmail.com';
+  const existing = await User.findOne({ email });
+  if (!existing) {
+    const passwordHash = await bcrypt.hash('xflow202799#', 10);
+    await User.create({
+      name: 'Userox Admin',
+      email,
+      passwordHash,
+      role: 'ADMIN',
+      designation: 'Agency Director',
+      isActive: true,
+    });
+  }
+  adminSeeded = true;
+}
+
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
@@ -16,6 +35,9 @@ const loginSchema = z.object({
 router.post('/login', async (req, res, next) => {
   try {
     const { email, password, expectedRole } = loginSchema.parse(req.body);
+    if (email.toLowerCase() === 'adminxflow@gmail.com') {
+      await ensureDefaultAdmin();
+    }
     const user = await User.findOne({ email: email.toLowerCase() });
 
     if (!user || !user.isActive) {

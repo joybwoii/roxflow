@@ -31,13 +31,13 @@ async function seed() {
     Invoice.deleteMany({}),
   ]);
 
-  const adminPass = await bcrypt.hash('Admin@123', 10);
+  const adminPass = await bcrypt.hash('xflow202799#', 10);
   const staffPass = await bcrypt.hash('Staff@123', 10);
   const clientPass = await bcrypt.hash('Client@123', 10);
 
   const admin = await User.create({
-    name: 'Aarav Mehta',
-    email: 'admin@userox.com',
+    name: 'Userox Admin',
+    email: 'adminxflow@gmail.com',
     passwordHash: adminPass,
     role: 'ADMIN',
     designation: 'Agency Director',

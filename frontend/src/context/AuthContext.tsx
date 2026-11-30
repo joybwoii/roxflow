@@ -18,6 +18,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = async () => {
     try {
+      const token = localStorage.getItem('roxflow_token');
+      if (!token) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
       const res = await api.get('/auth/me');
       const u = res.data.user;
       setUser({
@@ -30,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         designation: u.designation,
       });
     } catch {
+      localStorage.removeItem('roxflow_token');
       setUser(null);
     } finally {
       setLoading(false);
@@ -42,13 +49,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string, expectedRole?: UserRole) => {
     const res = await api.post('/auth/login', { email, password, expectedRole });
+    if (res.data?.token) {
+      localStorage.setItem('roxflow_token', res.data.token);
+    }
     const loggedUser = res.data.user as AuthUser;
     setUser(loggedUser);
     return loggedUser;
   };
 
   const logout = async () => {
-    await api.post('/auth/logout');
+    localStorage.removeItem('roxflow_token');
+    try {
+      await api.post('/auth/logout');
+    } catch {
+      // Ignore network error on logout
+    }
     setUser(null);
   };
 

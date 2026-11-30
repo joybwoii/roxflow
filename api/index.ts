@@ -4,13 +4,33 @@ import { connectDatabase } from '../backend/src/config/db';
 import { ensureUploadDirs } from '../backend/src/services/storage.service';
 
 const app = createApp();
-let initialized = false;
+let uploadDirsReady = false;
 
-export default async function handler(req: Request, res: Response) {
-  if (!initialized) {
-    ensureUploadDirs();
-    await connectDatabase();
-    initialized = true;
+export default function handler(req: Request, res: Response) {
+  if (!uploadDirsReady) {
+    try {
+      ensureUploadDirs();
+    } catch {
+      // Ignore read-only fs errors in serverless
+    }
+    uploadDirsReady = true;
   }
-  return app(req, res);
+
+  // Health check responds immediately without waiting for DB cold start
+  if (req.url === '/api/health' || req.url === '/') {
+    return app(req, res);
+  }
+
+  connectDatabase()
+    .then(() => {
+      app(req, res);
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : 'Database connection failed';
+      console.error('[Vercel API] DB connection error:', message);
+      res.status(503).json({
+        message: 'Database connection unavailable. Check MONGODB_URI and MongoDB Atlas Network Access.',
+        error: message,
+      });
+    });
 }
