@@ -1,0 +1,34 @@
+import axios from 'axios';
+
+export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+export const api = axios.create({
+  baseURL: API_BASE_URL,
+  withCredentials: true,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+export async function uploadFile(file: File, folder = 'general'): Promise<string> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('folder', folder);
+  const res = await api.post('/files/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return res.data.file.url;
+}
+
+export async function downloadProtectedFile(url: string, fallbackName: string): Promise<void> {
+  const cleanUrl = url.startsWith('/api') ? url.replace(/^\/api/, '') : url;
+  const res = await api.get(cleanUrl, { responseType: 'blob' });
+  const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.setAttribute('download', fallbackName);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+}

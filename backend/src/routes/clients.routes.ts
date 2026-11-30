@@ -1,0 +1,524 @@
+import bcrypt from 'bcryptjs';
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { z } from 'zod';
+import { assertClientAccess, authenticate, requireRole } from '../middleware/auth';
+import { ActivityLog } from '../models/ActivityLog';
+import { Client } from '../models/Client';
+import { ClientServiceCycle } from '../models/ClientServiceCycle';
+import { ContentItem } from '../models/ContentItem';
+import { Invoice } from '../models/Invoice';
+import { PerformanceReport } from '../models/PerformanceReport';
+import { Ticket } from '../models/Ticket';
+import { User } from '../models/User';
+import { logActivity } from '../services/activityLog.service';
+
+const router = Router();
+router.use(authenticate);
+
+async function generateUniqueClientCode(): Promise<string> {
+  const count = await Client.countDocuments();
+  const num = String(count + 1).padStart(4, '0');
+  const code = `CL-${new Date().getFullYear()}-${num}`;
+  const exists = await Client.findOne({ clientCode: code });
+  if (exists) {
+    return `CL-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
+  }
+  return code;
+}
+
+export async function calculateClientMonthlyMetrics(
+  clientId: string,
+  month: number,
+  year: number
+) {
+  const client = await Client.findById(clientId);
+  if (!client) return null;
+
+  const cycle = await ClientServiceCycle.findOne({ clientId, month, year });
+  const totalDeliverables = cycle ? cycle.deliverableTarget : client.monthlyDeliverableTarget;
+
+  const items = await ContentItem.find({ clientId, month, year });
+  const postedCount = items.filter((i) => i.publishingStatus === 'POSTED').length;
+  const pendingCount = Math.max(0, totalDeliverables - postedCount);
+  const completionPercentage =
+    totalDeliverables > 0
+      ? Number(((postedCount / totalDeliverables) * 100).toFixed(2))
+      : 0;
+
+  const invoice = await Invoice.findOne({
+    clientId,
+    billingMonth: month,
+    billingYear: year,
+  }).sort({ createdAt: -1 });
+
+  return {
+    clientId,
+    clientName: client.businessName,
+    clientCode: client.clientCode,
+    month,
+    year,
+    totalDeliverables,
+    totalPlanned: items.length,
+    postedCount,
+    pendingCount,
+    completionPercentage,
+    invoiceDate: invoice?.invoiceDate || cycle?.invoiceDate || null,
+    invoiceAmount: invoice?.amount ?? cycle?.serviceAmount ?? client.monthlyServiceAmount,
+    invoicePaymentStatus: invoice?.paymentStatus || 'PENDING',
+    serviceCycle: cycle || {
+      cycleStartDate: client.serviceCycleStartDate,
+      cycleEndDate: client.serviceCycleEndDate,
+      invoiceDay: client.invoiceDate,
+    },
+  };
+}
+
+// Admin & Staff overview dashboard summary
+router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+  try {
+    const now = new Date();
+    const month = Number(req.query.month) || now.getMonth() + 1;
+    const year = Number(req.query.year) || now.getFullYear();
+    const filterClientId = req.query.clientId as string | undefined;
+    const filterStaffId = req.query.staffId as string | undefined;
+
+    const clientQuery: Record<string, unknown> = {};
+    if (req.user!.role === 'STAFF') {
+      clientQuery.assignedStaff = new mongoose.Types.ObjectId(req.user!.id);
+    }
+    if (filterClientId && mongoose.Types.ObjectId.isValid(filterClientId)) {
+      clientQuery._id = new mongoose.Types.ObjectId(filterClientId);
+    }
+    if (filterStaffId && mongoose.Types.ObjectId.isValid(filterStaffId)) {
+      clientQuery.assignedStaff = new mongoose.Types.ObjectId(filterStaffId);
+    }
+
+    const clients = await Client.find(clientQuery)
+      .populate('assignedStaff', 'name email designation')
+      .sort({ createdAt: -1 });
+
+    const clientIds = clients.map((c) => c._id);
+
+    const [staffCount, openTickets, unresolvedTickets, reportsAwaitingReview, reportsPublished, pendingInvoices] =
+      await Promise.all([
+        User.countDocuments({ role: 'STAFF', isActive: true }),
+        Ticket.countDocuments({ clientId: { $in: clientIds }, status: 'OPEN' }),
+        Ticket.countDocuments({
+          clientId: { $in: clientIds },
+          status: { $in: ['OPEN', 'IN_PROGRESS', 'WAITING_FOR_CLIENT'] },
+        }),
+        PerformanceReport.countDocuments({
+          clientId: { $in: clientIds },
+          month,
+          year,
+          status: 'SUBMITTED',
+        }),
+        PerformanceReport.countDocuments({
+          clientId: { $in: clientIds },
+          month,
+          year,
+          status: 'PUBLISHED',
+        }),
+        Invoice.countDocuments({
+          clientId: { $in: clientIds },
+          paymentStatus: { $in: ['PENDING', 'OVERDUE', 'PARTIALLY_PAID'] },
+        }),
+      ]);
+
+    let totalMonthlyDeliverables = 0;
+    let totalPostedContent = 0;
+    const clientRows = [];
+
+    for (const c of clients) {
+      const metrics = await calculateClientMonthlyMetrics(c._id.toString(), month, year);
+      if (metrics) {
+        if (c.accountStatus === 'ACTIVE') {
+          totalMonthlyDeliverables += metrics.totalDeliverables;
+          totalPostedContent += metrics.postedCount;
+        }
+        clientRows.push({
+          _id: c._id,
+          clientCode: c.clientCode,
+          businessName: c.businessName,
+          accountStatus: c.accountStatus,
+          assignedStaff: c.assignedStaff,
+          monthlyTarget: metrics.totalDeliverables,
+          posted: metrics.postedCount,
+          pending: metrics.pendingCount,
+          completion: metrics.completionPercentage,
+          invoiceDate: metrics.invoiceDate,
+          invoiceStatus: metrics.invoicePaymentStatus,
+        });
+      }
+    }
+
+    const totalPendingContent = Math.max(0, totalMonthlyDeliverables - totalPostedContent);
+    const monthlyCompletionPercentage =
+      totalMonthlyDeliverables > 0
+        ? Number(((totalPostedContent / totalMonthlyDeliverables) * 100).toFixed(2))
+        : 0;
+
+    const recentLogs = await ActivityLog.find(
+      req.user!.role === 'ADMIN' ? {} : { clientId: { $in: clientIds } }
+    )
+      .populate('actorId', 'name role')
+      .sort({ createdAt: -1 })
+      .limit(12);
+
+    res.json({
+      month,
+      year,
+      summary: {
+        totalActiveClients: clients.filter((c) => c.accountStatus === 'ACTIVE').length,
+        totalStaff: staffCount,
+        totalMonthlyDeliverables,
+        totalPostedContent,
+        totalPendingContent,
+        monthlyCompletionPercentage,
+        openTickets,
+        unresolvedTickets,
+        reportsAwaitingReview,
+        reportsPublished,
+        pendingInvoices,
+      },
+      clients: clientRows,
+      recentActivity: recentLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// List clients
+router.get('/', async (req, res, next) => {
+  try {
+    const query: Record<string, unknown> = {};
+    if (req.user!.role === 'CLIENT') {
+      if (!req.user!.clientId) {
+        res.json({ clients: [] });
+        return;
+      }
+      query._id = new mongoose.Types.ObjectId(req.user!.clientId);
+    } else if (req.user!.role === 'STAFF') {
+      query.assignedStaff = new mongoose.Types.ObjectId(req.user!.id);
+    }
+
+    if (req.query.status) {
+      query.accountStatus = req.query.status;
+    }
+
+    const clients = await Client.find(query)
+      .populate('assignedStaff', 'name email designation')
+      .sort({ createdAt: -1 });
+
+    res.json({ clients });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const createClientSchema = z.object({
+  businessName: z.string().min(2),
+  contactPerson: z.string().min(2),
+  email: z.string().email(),
+  phone: z.string().min(5),
+  whatsappNumber: z.string().optional(),
+  businessCategory: z.string().min(2),
+  description: z.string().optional(),
+  instagramUrl: z.string().optional(),
+  websiteUrl: z.string().optional(),
+  monthlyPackageName: z.string().min(2),
+  monthlyDeliverableTarget: z.coerce.number().min(0),
+  monthlyServiceAmount: z.coerce.number().min(0),
+  invoiceDate: z.coerce.number().min(1).max(31),
+  serviceCycleStartDate: z.string(),
+  serviceCycleEndDate: z.string(),
+  assignedStaff: z.array(z.string()).optional(),
+  portalPassword: z.string().min(6).optional(),
+});
+
+// Create client (Admin or Staff)
+router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+  try {
+    const data = createClientSchema.parse(req.body);
+    const clientCode = await generateUniqueClientCode();
+
+    const staffIds = new Set<string>(data.assignedStaff || []);
+    if (req.user!.role === 'STAFF') {
+      staffIds.add(req.user!.id);
+    }
+
+    const client = await Client.create({
+      clientCode,
+      businessName: data.businessName,
+      contactPerson: data.contactPerson,
+      email: data.email.toLowerCase(),
+      phone: data.phone,
+      whatsappNumber: data.whatsappNumber || data.phone,
+      businessCategory: data.businessCategory,
+      description: data.description,
+      instagramUrl: data.instagramUrl,
+      websiteUrl: data.websiteUrl,
+      monthlyPackageName: data.monthlyPackageName,
+      monthlyDeliverableTarget: data.monthlyDeliverableTarget,
+      monthlyServiceAmount: data.monthlyServiceAmount,
+      invoiceDate: data.invoiceDate,
+      serviceCycleStartDate: new Date(data.serviceCycleStartDate),
+      serviceCycleEndDate: new Date(data.serviceCycleEndDate),
+      assignedStaff: Array.from(staffIds).map((id) => new mongoose.Types.ObjectId(id)),
+      createdBy: new mongoose.Types.ObjectId(req.user!.id),
+    });
+
+    // Create client portal login user if email doesn't already exist
+    let portalUser = await User.findOne({ email: data.email.toLowerCase() });
+    if (!portalUser) {
+      const passwordHash = await bcrypt.hash(data.portalPassword || 'RoxflowClient@123', 10);
+      portalUser = await User.create({
+        name: data.contactPerson,
+        email: data.email.toLowerCase(),
+        passwordHash,
+        role: 'CLIENT',
+        phone: data.phone,
+        clientId: client._id,
+        isActive: true,
+      });
+      client.userId = portalUser._id;
+      await client.save();
+    }
+
+    // Create initial service cycle record for current month
+    const startDate = new Date(data.serviceCycleStartDate);
+    const m = startDate.getMonth() + 1;
+    const y = startDate.getFullYear();
+    await ClientServiceCycle.findOneAndUpdate(
+      { clientId: client._id, month: m, year: y },
+      {
+        clientId: client._id,
+        month: m,
+        year: y,
+        deliverableTarget: data.monthlyDeliverableTarget,
+        serviceAmount: data.monthlyServiceAmount,
+        invoiceDate: new Date(y, m - 1, Math.min(data.invoiceDate, 28)),
+        cycleStartDate: startDate,
+        cycleEndDate: new Date(data.serviceCycleEndDate),
+      },
+      { upsert: true, new: true }
+    );
+
+    await logActivity({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      clientId: client._id.toString(),
+      action: 'CREATE_CLIENT',
+      entityType: 'Client',
+      entityId: client._id.toString(),
+      details: { businessName: client.businessName, clientCode },
+    });
+
+    const populated = await Client.findById(client._id).populate(
+      'assignedStaff',
+      'name email designation'
+    );
+    res.status(201).json({ client: populated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Get single client
+router.get('/:id', async (req, res, next) => {
+  try {
+    const access = await assertClientAccess(req.user!, req.params.id);
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const client = await Client.findById(req.params.id).populate(
+      'assignedStaff',
+      'name email designation phone'
+    );
+    if (!client) {
+      res.status(404).json({ message: 'Client not found' });
+      return;
+    }
+    res.json({ client });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Get client monthly dashboard metrics
+router.get('/:id/metrics', async (req, res, next) => {
+  try {
+    const access = await assertClientAccess(req.user!, req.params.id);
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const now = new Date();
+    const month = Number(req.query.month) || now.getMonth() + 1;
+    const year = Number(req.query.year) || now.getFullYear();
+
+    const metrics = await calculateClientMonthlyMetrics(req.params.id, month, year);
+    if (!metrics) {
+      res.status(404).json({ message: 'Client not found' });
+      return;
+    }
+
+    res.json({ metrics });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const updateClientSchema = z.object({
+  businessName: z.string().min(2).optional(),
+  contactPerson: z.string().min(2).optional(),
+  phone: z.string().min(5).optional(),
+  whatsappNumber: z.string().optional(),
+  businessCategory: z.string().optional(),
+  description: z.string().optional(),
+  instagramUrl: z.string().optional(),
+  websiteUrl: z.string().optional(),
+  accountStatus: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+  monthlyPackageName: z.string().optional(),
+  monthlyDeliverableTarget: z.coerce.number().min(0).optional(),
+  monthlyServiceAmount: z.coerce.number().min(0).optional(),
+  invoiceDate: z.coerce.number().min(1).max(31).optional(),
+  serviceCycleStartDate: z.string().optional(),
+  serviceCycleEndDate: z.string().optional(),
+  assignedStaff: z.array(z.string()).optional(),
+  showGrowthSummaryToClient: z.boolean().optional(),
+});
+
+router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+  try {
+    const access = await assertClientAccess(req.user!, String(req.params.id));
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const data = updateClientSchema.parse(req.body);
+    const client = await Client.findById(req.params.id);
+    if (!client) {
+      res.status(404).json({ message: 'Client not found' });
+      return;
+    }
+
+    if (data.businessName !== undefined) client.businessName = data.businessName;
+    if (data.contactPerson !== undefined) client.contactPerson = data.contactPerson;
+    if (data.phone !== undefined) client.phone = data.phone;
+    if (data.whatsappNumber !== undefined) client.whatsappNumber = data.whatsappNumber;
+    if (data.businessCategory !== undefined) client.businessCategory = data.businessCategory;
+    if (data.description !== undefined) client.description = data.description;
+    if (data.instagramUrl !== undefined) client.instagramUrl = data.instagramUrl;
+    if (data.websiteUrl !== undefined) client.websiteUrl = data.websiteUrl;
+    if (data.accountStatus !== undefined && req.user!.role === 'ADMIN') {
+      client.accountStatus = data.accountStatus;
+    }
+    if (data.monthlyPackageName !== undefined) client.monthlyPackageName = data.monthlyPackageName;
+    if (data.monthlyDeliverableTarget !== undefined)
+      client.monthlyDeliverableTarget = data.monthlyDeliverableTarget;
+    if (data.monthlyServiceAmount !== undefined)
+      client.monthlyServiceAmount = data.monthlyServiceAmount;
+    if (data.invoiceDate !== undefined) client.invoiceDate = data.invoiceDate;
+    if (data.serviceCycleStartDate !== undefined)
+      client.serviceCycleStartDate = new Date(data.serviceCycleStartDate);
+    if (data.serviceCycleEndDate !== undefined)
+      client.serviceCycleEndDate = new Date(data.serviceCycleEndDate);
+    if (data.assignedStaff !== undefined) {
+      client.assignedStaff = data.assignedStaff.map((id) => new mongoose.Types.ObjectId(id));
+    }
+    if (data.showGrowthSummaryToClient !== undefined && req.user!.role === 'ADMIN') {
+      client.showGrowthSummaryToClient = data.showGrowthSummaryToClient;
+    }
+
+    await client.save();
+
+    await logActivity({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      clientId: client._id.toString(),
+      action: 'UPDATE_CLIENT',
+      entityType: 'Client',
+      entityId: client._id.toString(),
+    });
+
+    const populated = await Client.findById(client._id).populate(
+      'assignedStaff',
+      'name email designation'
+    );
+    res.json({ client: populated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Configure or update a specific monthly service cycle
+const cycleSchema = z.object({
+  month: z.coerce.number().min(1).max(12),
+  year: z.coerce.number().min(2020).max(2100),
+  deliverableTarget: z.coerce.number().min(0),
+  serviceAmount: z.coerce.number().min(0),
+  invoiceDate: z.string(),
+  cycleStartDate: z.string(),
+  cycleEndDate: z.string(),
+  notes: z.string().optional(),
+});
+
+router.put('/:id/cycles', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+  try {
+    const clientId = String(req.params.id);
+    const access = await assertClientAccess(req.user!, clientId);
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const data = cycleSchema.parse(req.body);
+    const cycle = await ClientServiceCycle.findOneAndUpdate(
+      { clientId, month: data.month, year: data.year },
+      {
+        clientId: new mongoose.Types.ObjectId(clientId),
+        month: data.month,
+        year: data.year,
+        deliverableTarget: data.deliverableTarget,
+        serviceAmount: data.serviceAmount,
+        invoiceDate: new Date(data.invoiceDate),
+        cycleStartDate: new Date(data.cycleStartDate),
+        cycleEndDate: new Date(data.cycleEndDate),
+        notes: data.notes,
+      },
+      { upsert: true, new: true }
+    );
+
+    res.json({ cycle });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/:id/cycles', async (req, res, next) => {
+  try {
+    const clientId = String(req.params.id);
+    const access = await assertClientAccess(req.user!, clientId);
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const cycles = await ClientServiceCycle.find({ clientId }).sort({
+      year: -1,
+      month: -1,
+    });
+    res.json({ cycles });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

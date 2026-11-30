@@ -1,0 +1,442 @@
+import bcrypt from 'bcryptjs';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../app';
+import { connectDatabase, disconnectDatabase } from '../config/db';
+import { User } from '../models/User';
+
+let mongoServer: MongoMemoryServer;
+const app = createApp();
+
+let adminToken = '';
+let staffToken = '';
+let staffId = '';
+let clientAToken = '';
+let clientAId = '';
+let clientBToken = '';
+let clientBId = '';
+
+const contentItemIds: string[] = [];
+let reportId = '';
+let ticketId = '';
+let invoiceId = '';
+
+describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
+  beforeAll(async () => {
+    mongoServer = await MongoMemoryServer.create();
+    await connectDatabase(mongoServer.getUri());
+
+    const adminPass = await bcrypt.hash('Admin@123', 10);
+    const staffPass = await bcrypt.hash('Staff@123', 10);
+
+    await User.create({
+      name: 'Admin User',
+      email: 'admin@userox.com',
+      passwordHash: adminPass,
+      role: 'ADMIN',
+    });
+
+    const staffUser = await User.create({
+      name: 'Staff User',
+      email: 'staff@userox.com',
+      passwordHash: staffPass,
+      role: 'STAFF',
+    });
+    staffId = staffUser._id.toString();
+
+    const adminLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'admin@userox.com', password: 'Admin@123' });
+    adminToken = adminLogin.body.token;
+
+    const staffLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'staff@userox.com', password: 'Staff@123' });
+    staffToken = staffLogin.body.token;
+  });
+
+  afterAll(async () => {
+    await disconnectDatabase();
+    await mongoServer.stop();
+  });
+
+  it('TEST 1: Admin creates two clients and configures monthly deliverables', async () => {
+    const resA = await request(app)
+      .post('/api/clients')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        businessName: 'Alpha Wellness',
+        contactPerson: 'Alice',
+        email: 'alice@alphawellness.com',
+        phone: '9999990001',
+        businessCategory: 'Wellness',
+        monthlyPackageName: 'Pro',
+        monthlyDeliverableTarget: 12,
+        monthlyServiceAmount: 30000,
+        invoiceDate: 5,
+        serviceCycleStartDate: '2026-11-01',
+        serviceCycleEndDate: '2026-11-30',
+        assignedStaff: [staffId],
+        portalPassword: 'ClientA@123',
+      });
+    expect(resA.status).toBe(201);
+    expect(resA.body.client.clientCode).toMatch(/^CL-/);
+    clientAId = resA.body.client._id;
+
+    const resB = await request(app)
+      .post('/api/clients')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        businessName: 'Beta Coffee',
+        contactPerson: 'Bob',
+        email: 'bob@betacoffee.com',
+        phone: '9999990002',
+        businessCategory: 'F&B',
+        monthlyPackageName: 'Starter',
+        monthlyDeliverableTarget: 8,
+        monthlyServiceAmount: 15000,
+        invoiceDate: 10,
+        serviceCycleStartDate: '2026-11-01',
+        serviceCycleEndDate: '2026-11-30',
+        portalPassword: 'ClientB@123',
+      });
+    expect(resB.status).toBe(201);
+    clientBId = resB.body.client._id;
+
+    const loginA = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'alice@alphawellness.com', password: 'ClientA@123' });
+    clientAToken = loginA.body.token;
+
+    const loginB = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'bob@betacoffee.com', password: 'ClientB@123' });
+    clientBToken = loginB.body.token;
+  });
+
+  it('TEST 2 & 3: Staff creates monthly content calendar and adds 4 content entries', async () => {
+    const calRes = await request(app)
+      .post('/api/calendars')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        month: 11,
+        year: 2026,
+        title: 'November 2026 Calendar',
+        status: 'PUBLISHED',
+      });
+    expect(calRes.status).toBe(201);
+
+    const types = ['REEL', 'REEL', 'CAROUSEL', 'STATIC'] as const;
+    for (let i = 0; i < 4; i++) {
+      const itemRes = await request(app)
+        .post('/api/calendars/items')
+        .set('Authorization', `Bearer ${staffToken}`)
+        .send({
+          clientId: clientAId,
+          month: 11,
+          year: 2026,
+          title: `Content Post ${i + 1}`,
+          contentType: types[i],
+          publishingDate: `2026-11-0${i + 2}`,
+          caption: `Caption for post ${i + 1}`,
+          referenceImageUrl: '/api/files/creatives/ref.png',
+        });
+      expect(itemRes.status).toBe(201);
+      contentItemIds.push(itemRes.body.item._id);
+    }
+  });
+
+  it('TEST 4 & 5: Staff marks 3 items as POSTED; Client sees updated metrics (3/12 = 25%)', async () => {
+    for (let i = 0; i < 3; i++) {
+      const res = await request(app)
+        .patch(`/api/calendars/items/${contentItemIds[i]}/status`)
+        .set('Authorization', `Bearer ${staffToken}`)
+        .send({
+          publishingStatus: 'POSTED',
+          publishedUrl: `https://instagram.com/p/post-${i + 1}`,
+        });
+      expect(res.status).toBe(200);
+    }
+
+    const metricsRes = await request(app)
+      .get(`/api/clients/${clientAId}/metrics?month=11&year=2026`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+
+    expect(metricsRes.status).toBe(200);
+    expect(metricsRes.body.metrics.totalDeliverables).toBe(12);
+    expect(metricsRes.body.metrics.postedCount).toBe(3);
+    expect(metricsRes.body.metrics.pendingCount).toBe(9);
+    expect(metricsRes.body.metrics.completionPercentage).toBe(25);
+  });
+
+  it('TEST 6: Client filters calendar by month and content type', async () => {
+    const res = await request(app)
+      .get(`/api/calendars/${clientAId}/2026/11?contentType=REEL`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.items.length).toBe(2);
+    expect(res.body.items.every((i: any) => i.contentType === 'REEL')).toBe(true);
+  });
+
+  it('TEST 7 & 8: Staff creates performance report, Admin publishes it, Client downloads PDF', async () => {
+    const createRes = await request(app)
+      .post('/api/reports')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        month: 11,
+        year: 2026,
+        status: 'SUBMITTED',
+        accountPerformance: {
+          totalViews: 20000,
+          totalReach: 14000,
+          totalInteractions: 1500,
+          totalFollowers: 5400,
+          followersGained: 300,
+          followersLost: 20,
+          profileVisits: 800,
+          websiteLinkTaps: 120,
+        },
+        engagement: { likes: 1100, comments: 100, shares: 150, saves: 150 },
+        contentPerformance: { totalReels: 2, totalCarouselPosts: 1, totalStaticPosts: 1 },
+        observations: { whatPerformedWell: 'Reels performed strongly.' },
+      });
+    expect(createRes.status).toBe(201);
+    reportId = createRes.body.report._id;
+
+    // Client cannot see unpublished report
+    const preClientList = await request(app)
+      .get('/api/reports')
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(preClientList.body.reports.length).toBe(0);
+
+    // Admin publishes
+    const pubRes = await request(app)
+      .patch(`/api/reports/${reportId}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'PUBLISHED' });
+    expect(pubRes.status).toBe(200);
+
+    // Client downloads PDF
+    const pdfRes = await request(app)
+      .get(`/api/reports/${reportId}/pdf`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers['content-type']).toContain('application/pdf');
+  });
+
+  it('TEST 9: Client downloads monthly content calendar PDF', async () => {
+    const pdfRes = await request(app)
+      .get(`/api/calendars/${clientAId}/2026/11/pdf`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers['content-type']).toContain('application/pdf');
+  });
+
+  it('TEST 10–13: Client raises ticket, appears in Staff/Admin inbox, Staff replies & adds internal note, Client sees reply but NOT internal note', async () => {
+    const createRes = await request(app)
+      .post('/api/tickets')
+      .set('Authorization', `Bearer ${clientAToken}`)
+      .send({
+        subject: 'Need logo larger on Carousel',
+        category: 'DESIGN_CHANGES',
+        description: 'Please increase logo size by 15%.',
+        priority: 'HIGH',
+      });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.ticket.ticketNumber).toMatch(/^ROX-/);
+    ticketId = createRes.body.ticket._id;
+
+    // Staff & Admin see it
+    const staffInbox = await request(app)
+      .get('/api/tickets')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(staffInbox.body.tickets.some((t: any) => t._id === ticketId)).toBe(true);
+
+    // Staff adds internal note + public reply + updates status
+    await request(app)
+      .post(`/api/tickets/${ticketId}/messages`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ message: 'SECRET INTERNAL NOTE', isInternalNote: true });
+
+    await request(app)
+      .post(`/api/tickets/${ticketId}/messages`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ message: 'Updated design is in progress!', isInternalNote: false });
+
+    await request(app)
+      .patch(`/api/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ status: 'IN_PROGRESS' });
+
+    // Client fetches ticket details
+    const clientView = await request(app)
+      .get(`/api/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(clientView.status).toBe(200);
+    expect(clientView.body.ticket.status).toBe('IN_PROGRESS');
+    const messages = clientView.body.messages;
+    expect(messages.some((m: any) => m.message === 'Updated design is in progress!')).toBe(true);
+    expect(messages.some((m: any) => m.message === 'SECRET INTERNAL NOTE')).toBe(false);
+  });
+
+  it('TEST 14 & 15: Staff uploads invoice and Client can view it', async () => {
+    const invRes = await request(app)
+      .post('/api/invoices')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        invoiceNumber: 'INV-2026-101',
+        billingMonth: 11,
+        billingYear: 2026,
+        invoiceDate: '2026-11-05',
+        dueDate: '2026-11-12',
+        amount: 30000,
+        paymentStatus: 'PENDING',
+      });
+    expect(invRes.status).toBe(201);
+    invoiceId = invRes.body.invoice._id;
+
+    const clientInv = await request(app)
+      .get('/api/invoices')
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(clientInv.status).toBe(200);
+    expect(clientInv.body.invoices.some((i: any) => i._id === invoiceId)).toBe(true);
+  });
+
+  it('TEST 16: Admin can view all clients, staff, reports, and tickets', async () => {
+    const overview = await request(app)
+      .get('/api/clients/overview/summary?month=11&year=2026')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(overview.status).toBe(200);
+    expect(overview.body.clients.length).toBe(2);
+  });
+
+  it('TEST 17: Client isolation — Client B cannot access Client A data', async () => {
+    const metricsAttempt = await request(app)
+      .get(`/api/clients/${clientAId}/metrics`)
+      .set('Authorization', `Bearer ${clientBToken}`);
+    expect(metricsAttempt.status).toBe(403);
+
+    const calendarAttempt = await request(app)
+      .get(`/api/calendars/${clientAId}/2026/11`)
+      .set('Authorization', `Bearer ${clientBToken}`);
+    expect(calendarAttempt.status).toBe(403);
+
+    const invoiceAttempt = await request(app)
+      .get(`/api/invoices/${invoiceId}`)
+      .set('Authorization', `Bearer ${clientBToken}`);
+    expect(invoiceAttempt.status).toBe(403);
+  });
+
+  it('TEST 18: Previous months records remain available when a new month starts', async () => {
+    const decRes = await request(app)
+      .get(`/api/clients/${clientAId}/metrics?month=12&year=2026`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(decRes.status).toBe(200);
+    expect(decRes.body.metrics.postedCount).toBe(0);
+
+    const novRes = await request(app)
+      .get(`/api/clients/${clientAId}/metrics?month=11&year=2026`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(novRes.status).toBe(200);
+    expect(novRes.body.metrics.postedCount).toBe(3);
+  });
+
+  it('GROWTH RECORDS: Monthly creation, automatic comparison, no overwrite, audit edit, and client isolation', async () => {
+    // 1. Create Oct 2026 record
+    const octRes = await request(app)
+      .post('/api/growth-records')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        reportingMonth: 10,
+        reportingYear: 2026,
+        instagramUsername: 'alphawellness',
+        followers: 10000,
+        views: 50000,
+        reach: 30000,
+        profileVisits: 2000,
+        staffObservations: 'SECRET STAFF OBSERVATION',
+        recommendations: 'SECRET STAFF RECOMMENDATION',
+      });
+    expect(octRes.status).toBe(201);
+
+    // 2. Create Nov 2026 record and verify automatic comparison
+    const novRes = await request(app)
+      .post('/api/growth-records')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        reportingMonth: 11,
+        reportingYear: 2026,
+        instagramUsername: 'alphawellness',
+        followers: 11000,
+        views: 60000,
+        reach: 36000,
+        profileVisits: 2500,
+        staffObservations: 'INTERNAL NOV NOTE',
+      });
+    expect(novRes.status).toBe(201);
+    expect(novRes.body.comparison.hasPrevious).toBe(true);
+    expect(novRes.body.comparison.followers.delta).toBe(1000);
+    expect(novRes.body.comparison.followers.percent).toBe(10);
+    expect(novRes.body.comparison.views.delta).toBe(10000);
+
+    // 3. Never overwrite existing month via POST
+    const dupRes = await request(app)
+      .post('/api/growth-records')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        reportingMonth: 11,
+        reportingYear: 2026,
+        instagramUsername: 'alphawellness',
+        followers: 11500,
+      });
+    expect(dupRes.status).toBe(409);
+
+    // 4. Authorized edit appends to editHistory
+    const editRes = await request(app)
+      .patch(`/api/growth-records/${novRes.body.record._id}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ profileVisits: 2600, editSummary: 'Corrected profile visits' });
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.record.editHistory.length).toBe(1);
+
+    // 5. Client is blocked by default from Growth Records
+    const blockedDirect = await request(app)
+      .get(`/api/growth-records?clientId=${clientAId}`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(blockedDirect.status).toBe(403);
+
+    const blockedSummary = await request(app)
+      .get(`/api/growth-records/client-summary/${clientAId}`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(blockedSummary.status).toBe(403);
+
+    // 6. Admin enables client summary visibility -> client sees metrics WITHOUT internal observations
+    await request(app)
+      .patch(`/api/clients/${clientAId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ showGrowthSummaryToClient: true });
+
+    const allowedSummary = await request(app)
+      .get(`/api/growth-records/client-summary/${clientAId}`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(allowedSummary.status).toBe(200);
+    expect(allowedSummary.body.latest.followers).toBe(11000);
+    expect(allowedSummary.body.latest.staffObservations).toBeUndefined();
+    expect(allowedSummary.body.latest.recommendations).toBeUndefined();
+
+    // 7. Admin overview lists missing records for Dec 2026
+    const adminOverview = await request(app)
+      .get('/api/growth-records/admin/overview?month=12&year=2026')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminOverview.status).toBe(200);
+    expect(adminOverview.body.missingRecords.length).toBeGreaterThanOrEqual(1);
+  });
+});
