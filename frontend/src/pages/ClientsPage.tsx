@@ -67,10 +67,14 @@ export function ClientsPage() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (editingClient) {
-        return api.patch(`/clients/${editingClient._id}`, form);
+      const payload = { ...form };
+      if (!payload.portalPassword) {
+        delete (payload as Partial<typeof form>).portalPassword;
       }
-      return api.post('/clients', form);
+      if (editingClient) {
+        return api.patch(`/clients/${editingClient._id}`, payload);
+      }
+      return api.post('/clients', payload);
     },
     onSuccess: () => {
       toast.success(editingClient ? 'Client updated' : 'Client created with portal access');
@@ -406,14 +410,24 @@ export function ClientsPage() {
             </div>
           </div>
 
-          {!editingClient && (
+          {(user?.role === 'ADMIN' || !editingClient) && (
             <div>
-              <Label>Client Portal Initial Password (optional)</Label>
+              <Label>
+                {editingClient
+                  ? 'Reset Client Portal Password (optional)'
+                  : 'Client Portal Password *'}
+              </Label>
               <Input
                 type="text"
+                required={!editingClient}
+                minLength={6}
                 value={form.portalPassword}
                 onChange={(e) => setForm({ ...form, portalPassword: e.target.value })}
-                placeholder="Defaults to RoxflowClient@123 if left blank"
+                placeholder={
+                  editingClient
+                    ? 'Leave blank to keep current password'
+                    : 'Set login password for this client (min 6 chars)'
+                }
               />
             </div>
           )}

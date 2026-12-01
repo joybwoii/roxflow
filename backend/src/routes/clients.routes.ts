@@ -243,7 +243,10 @@ const createClientSchema = z.object({
   serviceCycleStartDate: z.string(),
   serviceCycleEndDate: z.string(),
   assignedStaff: z.array(z.string()).optional(),
-  portalPassword: z.string().min(6).optional(),
+  portalPassword: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().min(6).optional()
+  ),
 });
 
 // Create client (Admin or Staff)
@@ -400,6 +403,10 @@ const updateClientSchema = z.object({
   serviceCycleEndDate: z.string().optional(),
   assignedStaff: z.array(z.string()).optional(),
   showGrowthSummaryToClient: z.boolean().optional(),
+  portalPassword: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().min(6).optional()
+  ),
 });
 
 router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
@@ -443,6 +450,20 @@ router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
     }
     if (data.showGrowthSummaryToClient !== undefined && req.user!.role === 'ADMIN') {
       client.showGrowthSummaryToClient = data.showGrowthSummaryToClient;
+    }
+
+    if (data.portalPassword && req.user!.role === 'ADMIN') {
+      const passwordHash = await bcrypt.hash(data.portalPassword, 10);
+      if (client.userId) {
+        await User.findByIdAndUpdate(client.userId, { passwordHash });
+      } else {
+        const existingUser = await User.findOne({ email: client.email });
+        if (existingUser) {
+          existingUser.passwordHash = passwordHash;
+          await existingUser.save();
+          client.userId = existingUser._id;
+        }
+      }
     }
 
     await client.save();

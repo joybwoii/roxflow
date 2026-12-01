@@ -36,10 +36,10 @@ async function resetFresh() {
     ActivityLog.deleteMany({}),
   ]);
 
-  const adminPass = await bcrypt.hash('Admin@123', 10);
+  const adminPass = await bcrypt.hash('xflow202799#', 10);
   await User.create({
-    name: 'Userox Admin',
-    email: 'admin@userox.com',
+    name: 'ROXFLOW Admin',
+    email: 'adminxflow@gmail.com',
     passwordHash: adminPass,
     role: 'ADMIN',
     designation: 'Administrator',
@@ -47,7 +47,7 @@ async function resetFresh() {
   });
 
   console.log('[ROXFLOW Reset] All collections cleared. Fresh Admin account created:');
-  console.log('  Admin: admin@userox.com / Admin@123');
+  console.log('  Admin: adminxflow@gmail.com');
 
   await disconnectDatabase();
 }
