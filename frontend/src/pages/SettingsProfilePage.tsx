@@ -109,7 +109,7 @@ export function SettingsProfilePage() {
       <div>
         <h1 className="text-2xl font-bold text-zinc-900">Profile & Settings</h1>
         <p className="text-sm text-zinc-500">
-          Manage your ROXFLOW account details{isAdmin ? ' and server-side sharing integrations.' : '.'}
+          Manage your Userox flow account details{isAdmin ? ' and server-side sharing integrations.' : '.'}
         </p>
       </div>
 

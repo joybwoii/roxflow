@@ -242,7 +242,7 @@ router.post('/whatsapp', requireRole('ADMIN', 'STAFF'), async (req, res, next) =
         ? `${bundle.monthName} ${data.year} Content Calendar`
         : `${bundle.monthName} ${data.year} Performance Report`;
 
-    const messageText = `Hello ${bundle.client.contactPerson},\n\nPlease find your ${docLabel} for ${bundle.client.businessName} prepared by Userox Innovations.\n\nSecure PDF Download Link:\n${secureDownloadUrl}\n\nRegards,\nUserox Innovations (ROXFLOW)`;
+    const messageText = `Hello ${bundle.client.contactPerson},\n\nPlease find your ${docLabel} for ${bundle.client.businessName} prepared by Userox Innovations.\n\nSecure PDF Download Link:\n${secureDownloadUrl}\n\nRegards,\nUserox Innovations (Userox flow)`;
 
     const integrations = await getEffectiveIntegrations();
     const useCloudApi =
@@ -409,7 +409,7 @@ router.post('/email', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
     const htmlBody = `
       <div style="font-family: Inter, Arial, sans-serif; color: #111827; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
         <div style="background: #0f172a; color: #ffffff; padding: 20px 24px;">
-          <div style="font-size: 18px; font-weight: 700;">ROXFLOW</div>
+          <div style="font-size: 18px; font-weight: 700;">USEROX flow</div>
           <div style="font-size: 11px; color: #94a3b8; letter-spacing: 0.08em;">USEROX INNOVATIONS</div>
         </div>
         <div style="padding: 24px;">

@@ -34,7 +34,7 @@ export function AcceptInvitationPage() {
     <div className="min-h-screen flex items-center justify-center bg-[#F9F9FB] p-4">
       <Card className="w-full max-w-md p-8 rounded-3xl space-y-5">
         <div>
-          <h1 className="text-xl font-bold text-zinc-900">Activate Your ROXFLOW Account</h1>
+          <h1 className="text-xl font-bold text-zinc-900">Activate Your Userox flow Account</h1>
           <p className="text-xs text-zinc-500 mt-1">
             Set your personal password to complete your account setup.
           </p>

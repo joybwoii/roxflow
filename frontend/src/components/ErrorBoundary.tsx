@@ -23,7 +23,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
           <Card className="max-w-md w-full p-8 text-center space-y-4">
             <h2 className="text-xl font-bold text-zinc-900">Something went wrong</h2>
             <p className="text-sm text-zinc-600">{this.state.message}</p>
-            <Button onClick={() => window.location.reload()}>Reload ROXFLOW</Button>
+            <Button onClick={() => window.location.reload()}>Reload Userox flow</Button>
           </Card>
         </div>
       );

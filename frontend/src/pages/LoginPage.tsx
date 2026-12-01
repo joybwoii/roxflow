@@ -20,7 +20,7 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
         ? 'Staff Portal'
         : portalRole === 'CLIENT'
           ? 'Client Portal'
-          : 'ROXFLOW Workspace';
+          : 'Userox flow Workspace';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,10 +46,7 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Left Editorial Moodboard Showcase */}
         <div className="hidden lg:flex lg:col-span-6 flex-col space-y-6 pr-4">
-          <div className="inline-flex items-center gap-2 self-start rounded-full bg-white border border-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 shadow-xs">
-            <span className="h-2 w-2 rounded-full bg-rose-600" />
-            Userox Innovations
-          </div>
+          <img src="/logo.png" alt="Userox flow" className="h-14 w-auto self-start object-contain" />
 
           <div>
             <h1 className="text-4xl font-extrabold tracking-tight text-zinc-900 leading-tight">
@@ -57,7 +54,7 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
               <span className="text-rose-600">Report. Grow.</span>
             </h1>
             <p className="mt-3 text-sm text-zinc-600 max-w-md leading-relaxed">
-              ROXFLOW brings monthly content calendars, visual feed planning, deliverable tracking,
+              Userox flow brings monthly content calendars, visual feed planning, deliverable tracking,
               performance reports, and client support into one calm, visual workspace.
             </p>
           </div>
@@ -106,10 +103,7 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
         {/* Right Sign-In Card */}
         <div className="lg:col-span-6 w-full max-w-md mx-auto">
           <div className="lg:hidden text-center mb-6">
-            <div className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-rose-600 text-lg font-extrabold text-white shadow-sm mb-2">
-              R
-            </div>
-            <h1 className="text-2xl font-extrabold text-zinc-900">ROXFLOW</h1>
+            <img src="/logo.png" alt="Userox flow" className="h-12 w-auto mx-auto object-contain mb-2" />
             <p className="text-xs text-zinc-500">Organise. Track. Report. Grow.</p>
           </div>
 
@@ -157,7 +151,7 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
               </div>
 
               <Button type="submit" variant="secondary" size="lg" className="w-full" disabled={loading}>
-                {loading ? 'Signing in...' : 'Sign In to ROXFLOW'}
+                {loading ? 'Signing in...' : 'Sign In to Userox flow'}
               </Button>
             </form>
 

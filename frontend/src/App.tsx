@@ -95,7 +95,7 @@ function ProtectedRoute({
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F9F9FB] text-sm text-zinc-500">
-        Loading ROXFLOW...
+        Loading Userox flow...
       </div>
     );
   }

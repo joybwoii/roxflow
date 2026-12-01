@@ -56,7 +56,7 @@ export function createApp() {
 
   app.get('/', (_req, res) => {
     res.json({
-      product: 'ROXFLOW API',
+      product: 'Userox flow API',
       company: 'Userox Innovations',
       status: 'running',
       health: '/api/health',
@@ -67,7 +67,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
-      product: 'ROXFLOW',
+      product: 'Userox flow',
       company: 'Userox Innovations',
       timestamp: new Date().toISOString(),
     });

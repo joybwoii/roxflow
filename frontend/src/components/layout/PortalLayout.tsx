@@ -128,23 +128,11 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
       >
         <div className="flex h-16 items-center justify-between px-4 border-b border-zinc-100">
           {!collapsed ? (
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-rose-600 text-sm font-extrabold text-white shadow-sm">
-                R
-              </div>
-              <div>
-                <div className="text-base font-extrabold tracking-tight text-zinc-900 leading-none">
-                  ROXFLOW
-                </div>
-                <div className="text-[10px] font-medium uppercase tracking-widest text-zinc-400 mt-1">
-                  Userox Innovations
-                </div>
-              </div>
+            <div className="flex items-center gap-2">
+              <img src="/logo.png" alt="Userox flow" className="h-9 w-auto object-contain" />
             </div>
           ) : (
-            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-rose-600 text-sm font-extrabold text-white">
-              R
-            </div>
+            <img src="/logo.png" alt="Userox flow" className="mx-auto h-7 w-7 object-contain" />
           )}
 
           <button

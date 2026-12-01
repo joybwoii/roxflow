@@ -26,7 +26,7 @@ function drawHeader(doc: PDFKit.PDFDocument, title: string, subtitle: string): v
     .fillColor('#FFFFFF')
     .font('Helvetica-Bold')
     .fontSize(20)
-    .text('ROXFLOW', 40, 22);
+    .text('USEROX flow', 40, 22);
 
   doc
     .fillColor('#94A3B8')
@@ -56,7 +56,7 @@ function drawFooter(doc: PDFKit.PDFDocument): void {
     .fontSize(8)
     .fillColor('#64748B')
     .text(
-      'Confidential — Prepared by Userox Innovations via ROXFLOW Client Content Management System',
+      'Confidential — Prepared by Userox Innovations via Userox flow',
       40,
       bottom,
       { align: 'center', width: doc.page.width - 80 }
