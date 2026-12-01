@@ -41,11 +41,6 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
     }
   };
 
-  const fillDemo = (demoEmail: string, demoPassword: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-  };
-
   return (
     <div className="min-h-screen bg-[#F9F9FB] flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -180,36 +175,6 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
                 >
                   <Users className="h-3.5 w-3.5" /> Client
                 </Link>
-              </div>
-            </div>
-
-            {/* Development Demo Credentials */}
-            <div className="mt-5 rounded-2xl bg-zinc-50 border border-zinc-200/70 p-3.5">
-              <div className="text-[11px] font-semibold text-zinc-600 mb-2">
-                Quick-Fill Demo Accounts
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => fillDemo('adminxflow@gmail.com', 'xflow202799#')}
-                  className="rounded-full bg-white border border-zinc-200 px-2 py-1.5 text-[11px] font-semibold text-zinc-700 hover:border-zinc-900 cursor-pointer transition-colors"
-                >
-                  Admin
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillDemo('staff@userox.com', 'Staff@123')}
-                  className="rounded-full bg-white border border-zinc-200 px-2 py-1.5 text-[11px] font-semibold text-zinc-700 hover:border-zinc-900 cursor-pointer transition-colors"
-                >
-                  Staff
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillDemo('client@aurorabotanicals.com', 'Client@123')}
-                  className="rounded-full bg-white border border-zinc-200 px-2 py-1.5 text-[11px] font-semibold text-zinc-700 hover:border-zinc-900 cursor-pointer transition-colors"
-                >
-                  Client
-                </button>
               </div>
             </div>
           </Card>
