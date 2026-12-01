@@ -358,14 +358,6 @@ export function App() {
               }
             />
             <Route
-              path="/staff/invoices"
-              element={
-                <ProtectedRoute allowedRoles={['STAFF']}>
-                  <InvoicesPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
               path="/staff/profile"
               element={
                 <ProtectedRoute allowedRoles={['STAFF']}>

@@ -11,8 +11,8 @@ import { createNotifications } from '../services/notification.service';
 const router = Router();
 router.use(authenticate);
 
-// List invoices (role-scoped)
-router.get('/', async (req, res, next) => {
+// List invoices (ADMIN: all, CLIENT: own only; STAFF restricted from pricing/financials)
+router.get('/', requireRole('ADMIN', 'CLIENT'), async (req, res, next) => {
   try {
     const query: Record<string, unknown> = {};
     if (req.user!.role === 'CLIENT') {
@@ -44,7 +44,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // Get single invoice
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', requireRole('ADMIN', 'CLIENT'), async (req, res, next) => {
   try {
     const invoice = await Invoice.findById(req.params.id).populate(
       'clientId',
@@ -80,7 +80,7 @@ const createInvoiceSchema = z.object({
   notes: z.string().optional(),
 });
 
-router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+router.post('/', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const data = createInvoiceSchema.parse(req.body);
     const access = await assertClientAccess(req.user!, data.clientId);
@@ -151,7 +151,7 @@ const updateInvoiceSchema = z.object({
   notes: z.string().optional(),
 });
 
-router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+router.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) {

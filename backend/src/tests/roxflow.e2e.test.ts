@@ -283,10 +283,10 @@ describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
     expect(messages.some((m: any) => m.message === 'SECRET INTERNAL NOTE')).toBe(false);
   });
 
-  it('TEST 14 & 15: Staff uploads invoice and Client can view it', async () => {
+  it('TEST 14 & 15: Admin uploads invoice and Client can view it', async () => {
     const invRes = await request(app)
       .post('/api/invoices')
-      .set('Authorization', `Bearer ${staffToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
         clientId: clientAId,
         invoiceNumber: 'INV-2026-101',
@@ -641,5 +641,89 @@ describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
     expect(getSettings.status).toBe(200);
     expect(getSettings.body.settings.email.hasResendApiKey).toBe(true);
     expect(getSettings.body.settings.email.resendApiKey).toBeUndefined();
+  });
+
+  it('STRICT CLIENT DATA PERMISSIONS: Staff DTO excludes commercial/financial fields and rejects edits with 403', async () => {
+    // 1. Staff GET /api/clients excludes commercial & private contact fields
+    const listRes = await request(app)
+      .get('/api/clients')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(listRes.status).toBe(200);
+    const staffClient = listRes.body.clients.find((c: any) => c._id === clientAId);
+    expect(staffClient.businessName).toBe('Alpha Wellness');
+    expect(staffClient.monthlyDeliverableTarget).toBe(12);
+    expect(staffClient.monthlyPackageName).toBeUndefined();
+    expect(staffClient.monthlyServiceAmount).toBeUndefined();
+    expect(staffClient.invoiceDate).toBeUndefined();
+    expect(staffClient.serviceCycleStartDate).toBeUndefined();
+    expect(staffClient.serviceCycleEndDate).toBeUndefined();
+    expect(staffClient.email).toBeUndefined();
+    expect(staffClient.phone).toBeUndefined();
+    expect(staffClient.whatsappNumber).toBeUndefined();
+
+    // 2. Staff GET /api/clients/:id excludes commercial & private contact fields
+    const detailRes = await request(app)
+      .get(`/api/clients/${clientAId}`)
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.client.monthlyPackageName).toBeUndefined();
+    expect(detailRes.body.client.monthlyServiceAmount).toBeUndefined();
+    expect(detailRes.body.client.email).toBeUndefined();
+
+    // 3. Staff GET /api/clients/:id/metrics excludes invoiceAmount, invoiceDate, invoicePaymentStatus
+    const metricsRes = await request(app)
+      .get(`/api/clients/${clientAId}/metrics?month=11&year=2026`)
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(metricsRes.status).toBe(200);
+    expect(metricsRes.body.metrics.totalDeliverables).toBe(12);
+    expect(metricsRes.body.metrics.invoiceAmount).toBeUndefined();
+    expect(metricsRes.body.metrics.invoiceDate).toBeUndefined();
+    expect(metricsRes.body.metrics.invoicePaymentStatus).toBeUndefined();
+
+    // 4. Staff cannot edit client info, deliverable commitments, or service cycles (403)
+    const patchRes = await request(app)
+      .patch(`/api/clients/${clientAId}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ monthlyServiceAmount: 99999, monthlyDeliverableTarget: 20 });
+    expect(patchRes.status).toBe(403);
+
+    const cyclePutRes = await request(app)
+      .put(`/api/clients/${clientAId}/cycles`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        month: 11,
+        year: 2026,
+        deliverableTarget: 20,
+        serviceAmount: 99999,
+        invoiceDate: '2026-11-05',
+        cycleStartDate: '2026-11-01',
+        cycleEndDate: '2026-11-30',
+      });
+    expect(cyclePutRes.status).toBe(403);
+
+    const cycleGetRes = await request(app)
+      .get(`/api/clients/${clientAId}/cycles`)
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(cycleGetRes.status).toBe(403);
+
+    // 5. Staff cannot view or create invoices / pricing (403)
+    const invGetRes = await request(app)
+      .get('/api/invoices')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(invGetRes.status).toBe(403);
+
+    const invPostRes = await request(app)
+      .post('/api/invoices')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        invoiceNumber: 'INV-UNAUTH',
+        billingMonth: 11,
+        billingYear: 2026,
+        invoiceDate: '2026-11-05',
+        dueDate: '2026-11-12',
+        amount: 30000,
+      });
+    expect(invPostRes.status).toBe(403);
   });
 });

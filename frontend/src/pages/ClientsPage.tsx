@@ -225,10 +225,12 @@ export function ClientsPage() {
               <tr>
                 <th className="px-6 py-3">Client</th>
                 <th className="px-6 py-3">Category</th>
-                <th className="px-6 py-3">Package & Target</th>
+                <th className="px-6 py-3">
+                  {user?.role === 'ADMIN' ? 'Package & Target' : 'Deliverable Target'}
+                </th>
                 <th className="px-6 py-3">Assigned Staff</th>
                 <th className="px-6 py-3">Status</th>
-                <th className="px-6 py-3 text-right">Actions</th>
+                {user?.role === 'ADMIN' && <th className="px-6 py-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -255,15 +257,27 @@ export function ClientsPage() {
                         {c.businessName}
                       </Link>
                       <div className="text-xs text-slate-500">
-                        {c.clientCode} • {c.contactPerson} ({c.email})
+                        {c.clientCode}
+                        {user?.role === 'ADMIN' && c.contactPerson
+                          ? ` • ${c.contactPerson} (${c.email})`
+                          : ''}
                       </div>
                     </td>
                     <td className="px-6 py-4 text-slate-600">{c.businessCategory}</td>
                     <td className="px-6 py-4">
-                      <div className="font-medium text-slate-900">{c.monthlyPackageName}</div>
-                      <div className="text-xs text-slate-500">
-                        {c.monthlyDeliverableTarget} deliverables • {formatCurrency(c.monthlyServiceAmount)}
-                      </div>
+                      {user?.role === 'ADMIN' ? (
+                        <>
+                          <div className="font-medium text-slate-900">{c.monthlyPackageName}</div>
+                          <div className="text-xs text-slate-500">
+                            {c.monthlyDeliverableTarget} deliverables •{' '}
+                            {formatCurrency(c.monthlyServiceAmount)}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="font-medium text-slate-900">
+                          {c.monthlyDeliverableTarget} deliverables / month
+                        </div>
+                      )}
                     </td>
                     <td className="px-6 py-4 text-xs text-slate-600">
                       {c.assignedStaff.map((s) => s.name).join(', ') || 'Unassigned'}
@@ -273,21 +287,23 @@ export function ClientsPage() {
                         {c.accountStatus}
                       </Badge>
                     </td>
-                    <td className="px-6 py-4 text-right space-x-1">
-                      <Button variant="ghost" size="sm" onClick={() => openEdit(c)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      {user?.role === 'ADMIN' && c.accountStatus === 'ACTIVE' && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setDeactivateTarget(c)}
-                          title="Deactivate client"
-                        >
-                          <UserX className="h-3.5 w-3.5 text-red-600" />
+                    {user?.role === 'ADMIN' && (
+                      <td className="px-6 py-4 text-right space-x-1">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(c)}>
+                          <Pencil className="h-3.5 w-3.5" />
                         </Button>
-                      )}
-                    </td>
+                        {c.accountStatus === 'ACTIVE' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setDeactivateTarget(c)}
+                            title="Deactivate client"
+                          >
+                            <UserX className="h-3.5 w-3.5 text-red-600" />
+                          </Button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -559,7 +575,10 @@ export function ClientDetailPage() {
               </Badge>
             </div>
             <p className="text-xs text-slate-500">
-              {clientData.clientCode} • {clientData.businessCategory} • {clientData.monthlyPackageName}
+              {clientData.clientCode} • {clientData.businessCategory}
+              {user?.role === 'ADMIN' && clientData.monthlyPackageName
+                ? ` • ${clientData.monthlyPackageName}`
+                : ''}
             </p>
           </div>
         </div>
@@ -609,12 +628,18 @@ export function ClientDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="p-6 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Account & Contact Details</h2>
+          <h2 className="text-base font-semibold text-slate-900">
+            {user?.role === 'ADMIN' ? 'Account & Contact Details' : 'Brand & Operational Details'}
+          </h2>
           <div className="text-sm space-y-2 text-slate-600">
-            <div><strong className="text-slate-900">Contact Person:</strong> {clientData.contactPerson}</div>
-            <div><strong className="text-slate-900">Email:</strong> {clientData.email}</div>
-            <div><strong className="text-slate-900">Phone:</strong> {clientData.phone}</div>
-            <div><strong className="text-slate-900">WhatsApp:</strong> {clientData.whatsappNumber || '—'}</div>
+            {user?.role === 'ADMIN' && (
+              <>
+                <div><strong className="text-slate-900">Contact Person:</strong> {clientData.contactPerson}</div>
+                <div><strong className="text-slate-900">Email:</strong> {clientData.email}</div>
+                <div><strong className="text-slate-900">Phone:</strong> {clientData.phone}</div>
+                <div><strong className="text-slate-900">WhatsApp:</strong> {clientData.whatsappNumber || '—'}</div>
+              </>
+            )}
             {clientData.instagramUrl && (
               <div className="flex items-center gap-1">
                 <strong className="text-slate-900">Instagram:</strong>
@@ -638,14 +663,24 @@ export function ClientDetailPage() {
         </Card>
 
         <Card className="p-6 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Service Cycle & Billing</h2>
+          <h2 className="text-base font-semibold text-slate-900">
+            {user?.role === 'ADMIN' ? 'Service Cycle & Billing' : 'Team & Delivery Scope'}
+          </h2>
           <div className="text-sm space-y-2 text-slate-600">
-            <div><strong className="text-slate-900">Package:</strong> {clientData.monthlyPackageName}</div>
-            <div><strong className="text-slate-900">Monthly Service Amount:</strong> {formatCurrency(clientData.monthlyServiceAmount)}</div>
-            <div><strong className="text-slate-900">Monthly Invoice Day:</strong> Day {clientData.invoiceDate}</div>
+            {user?.role === 'ADMIN' && (
+              <>
+                <div><strong className="text-slate-900">Package:</strong> {clientData.monthlyPackageName}</div>
+                <div><strong className="text-slate-900">Monthly Service Amount:</strong> {formatCurrency(clientData.monthlyServiceAmount)}</div>
+                <div><strong className="text-slate-900">Monthly Invoice Day:</strong> Day {clientData.invoiceDate}</div>
+                <div>
+                  <strong className="text-slate-900">Service Cycle:</strong>{' '}
+                  {formatDate(clientData.serviceCycleStartDate)} to {formatDate(clientData.serviceCycleEndDate)}
+                </div>
+              </>
+            )}
             <div>
-              <strong className="text-slate-900">Service Cycle:</strong>{' '}
-              {formatDate(clientData.serviceCycleStartDate)} to {formatDate(clientData.serviceCycleEndDate)}
+              <strong className="text-slate-900">Monthly Deliverable Commitment:</strong>{' '}
+              {clientData.monthlyDeliverableTarget} items
             </div>
             <div>
               <strong className="text-slate-900">Assigned Staff:</strong>{' '}

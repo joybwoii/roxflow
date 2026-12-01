@@ -22,6 +22,28 @@ import { hashToken } from './auth.routes';
 const router = Router();
 router.use(authenticate);
 
+function serializeClientForRole(client: any, role: string) {
+  const obj = typeof client.toObject === 'function' ? client.toObject() : { ...client };
+  if (role === 'STAFF') {
+    return {
+      _id: obj._id,
+      clientCode: obj.clientCode,
+      businessName: obj.businessName,
+      businessCategory: obj.businessCategory,
+      description: obj.description,
+      instagramUrl: obj.instagramUrl,
+      websiteUrl: obj.websiteUrl,
+      accountStatus: obj.accountStatus,
+      monthlyDeliverableTarget: obj.monthlyDeliverableTarget,
+      assignedStaff: obj.assignedStaff,
+      showGrowthSummaryToClient: obj.showGrowthSummaryToClient,
+      createdAt: obj.createdAt,
+      updatedAt: obj.updatedAt,
+    };
+  }
+  return obj;
+}
+
 async function generateUniqueClientCode(): Promise<string> {
   const count = await Client.countDocuments();
   const num = String(count + 1).padStart(4, '0');
@@ -36,19 +58,22 @@ async function generateUniqueClientCode(): Promise<string> {
 export async function calculateClientMonthlyMetrics(
   clientId: string,
   month: number,
-  year: number
+  year: number,
+  role = 'ADMIN'
 ) {
   const [client, cycle, items, invoice] = await Promise.all([
     Client.findById(clientId).lean(),
     ClientServiceCycle.findOne({ clientId, month, year }).lean(),
     ContentItem.find({ clientId, month, year }).select('publishingStatus').lean(),
-    Invoice.findOne({
-      clientId,
-      billingMonth: month,
-      billingYear: year,
-    })
-      .sort({ createdAt: -1 })
-      .lean(),
+    role === 'STAFF'
+      ? Promise.resolve(null)
+      : Invoice.findOne({
+          clientId,
+          billingMonth: month,
+          billingYear: year,
+        })
+          .sort({ createdAt: -1 })
+          .lean(),
   ]);
 
   if (!client) return null;
@@ -61,7 +86,7 @@ export async function calculateClientMonthlyMetrics(
       ? Number(((postedCount / totalDeliverables) * 100).toFixed(2))
       : 0;
 
-  return {
+  const base = {
     clientId,
     clientName: client.businessName,
     clientCode: client.clientCode,
@@ -72,6 +97,14 @@ export async function calculateClientMonthlyMetrics(
     postedCount,
     pendingCount,
     completionPercentage,
+  };
+
+  if (role === 'STAFF') {
+    return base;
+  }
+
+  return {
+    ...base,
     invoiceDate: invoice?.invoiceDate || cycle?.invoiceDate || null,
     invoiceAmount: invoice?.amount ?? cycle?.serviceAmount ?? client.monthlyServiceAmount,
     invoicePaymentStatus: invoice?.paymentStatus || 'PENDING',
@@ -136,7 +169,9 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
       ]);
 
     const metricsList = await Promise.all(
-      clients.map((c) => calculateClientMonthlyMetrics(c._id.toString(), month, year))
+      clients.map((c) =>
+        calculateClientMonthlyMetrics(c._id.toString(), month, year, req.user!.role)
+      )
     );
 
     let totalMonthlyDeliverables = 0;
@@ -145,13 +180,13 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
 
     for (let idx = 0; idx < clients.length; idx++) {
       const c = clients[idx];
-      const metrics = metricsList[idx];
+      const metrics = metricsList[idx] as any;
       if (metrics) {
         if (c.accountStatus === 'ACTIVE') {
           totalMonthlyDeliverables += metrics.totalDeliverables;
           totalPostedContent += metrics.postedCount;
         }
-        clientRows.push({
+        const row: Record<string, unknown> = {
           _id: c._id,
           clientCode: c.clientCode,
           businessName: c.businessName,
@@ -161,9 +196,12 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
           posted: metrics.postedCount,
           pending: metrics.pendingCount,
           completion: metrics.completionPercentage,
-          invoiceDate: metrics.invoiceDate,
-          invoiceStatus: metrics.invoicePaymentStatus,
-        });
+        };
+        if (req.user!.role === 'ADMIN') {
+          row.invoiceDate = metrics.invoiceDate;
+          row.invoiceStatus = metrics.invoicePaymentStatus;
+        }
+        clientRows.push(row);
       }
     }
 
@@ -194,7 +232,7 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
         unresolvedTickets,
         reportsAwaitingReview,
         reportsPublished,
-        pendingInvoices,
+        pendingInvoices: req.user!.role === 'ADMIN' ? pendingInvoices : undefined,
       },
       clients: clientRows,
       recentActivity: recentLogs,
@@ -226,7 +264,9 @@ router.get('/', async (req, res, next) => {
       .populate('assignedStaff', 'name email designation')
       .sort({ createdAt: -1 });
 
-    res.json({ clients });
+    res.json({
+      clients: clients.map((c) => serializeClientForRole(c, req.user!.role)),
+    });
   } catch (err) {
     next(err);
   }
@@ -392,7 +432,7 @@ router.get('/:id', async (req, res, next) => {
       res.status(404).json({ message: 'Client not found' });
       return;
     }
-    res.json({ client });
+    res.json({ client: serializeClientForRole(client, req.user!.role) });
   } catch (err) {
     next(err);
   }
@@ -411,7 +451,12 @@ router.get('/:id/metrics', async (req, res, next) => {
     const month = Number(req.query.month) || now.getMonth() + 1;
     const year = Number(req.query.year) || now.getFullYear();
 
-    const metrics = await calculateClientMonthlyMetrics(req.params.id, month, year);
+    const metrics = await calculateClientMonthlyMetrics(
+      String(req.params.id),
+      month,
+      year,
+      req.user!.role
+    );
     if (!metrics) {
       res.status(404).json({ message: 'Client not found' });
       return;
@@ -447,7 +492,7 @@ const updateClientSchema = z.object({
   ),
 });
 
-router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+router.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const access = await assertClientAccess(req.user!, String(req.params.id));
     if (!access.allowed) {
@@ -537,7 +582,7 @@ const cycleSchema = z.object({
   notes: z.string().optional(),
 });
 
-router.put('/:id/cycles', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+router.put('/:id/cycles', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const clientId = String(req.params.id);
     const access = await assertClientAccess(req.user!, clientId);
@@ -569,7 +614,7 @@ router.put('/:id/cycles', requireRole('ADMIN', 'STAFF'), async (req, res, next) 
   }
 });
 
-router.get('/:id/cycles', async (req, res, next) => {
+router.get('/:id/cycles', requireRole('ADMIN', 'CLIENT'), async (req, res, next) => {
   try {
     const clientId = String(req.params.id);
     const access = await assertClientAccess(req.user!, clientId);

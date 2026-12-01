@@ -85,7 +85,6 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
     { label: 'Growth Records', to: '/staff/growth-records', icon: TrendingUp },
     { label: 'Sharing History', to: '/staff/sharing', icon: Send },
     { label: 'Ticket Inbox', to: '/staff/tickets', icon: Ticket },
-    { label: 'Invoices', to: '/staff/invoices', icon: Receipt },
     { label: 'Profile', to: '/staff/profile', icon: Settings },
   ];
 

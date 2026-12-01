@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Calendar, CheckCircle2, Clock, Ticket, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { MONTHS } from '../lib/utils';
-import { Badge, Card, Select } from '../components/ui';
+import { Card, Select } from '../components/ui';
 
 export function StaffDashboardPage() {
   const now = new Date();
@@ -105,13 +105,12 @@ export function StaffDashboardPage() {
                 <th className="px-6 py-3">Posted</th>
                 <th className="px-6 py-3">Pending</th>
                 <th className="px-6 py-3">Completion</th>
-                <th className="px-6 py-3">Invoice</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {clients.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
                     No clients assigned to you yet.
                   </td>
                 </tr>
@@ -127,11 +126,6 @@ export function StaffDashboardPage() {
                     <td className="px-6 py-3.5 text-emerald-700 font-semibold">{c.posted}</td>
                     <td className="px-6 py-3.5 text-amber-700 font-semibold">{c.pending}</td>
                     <td className="px-6 py-3.5">{c.completion}%</td>
-                    <td className="px-6 py-3.5">
-                      <Badge variant={c.invoiceStatus === 'PAID' ? 'success' : 'warning'}>
-                        {c.invoiceStatus}
-                      </Badge>
-                    </td>
                   </tr>
                 ))
               )}
