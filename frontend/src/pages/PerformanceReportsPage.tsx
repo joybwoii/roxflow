@@ -135,6 +135,8 @@ export function PerformanceReportsPage() {
     onSuccess: (_res, status) => {
       toast.success(`Report saved as ${status}`);
       queryClient.invalidateQueries({ queryKey: ['reports'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
       setBuilderOpen(false);
     },
     onError: (err: any) => {
@@ -148,6 +150,8 @@ export function PerformanceReportsPage() {
     onSuccess: () => {
       toast.success('Report status updated');
       queryClient.invalidateQueries({ queryKey: ['reports'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
     },
   });
 

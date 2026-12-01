@@ -115,6 +115,12 @@ export function ContentCalendarPage() {
     onSuccess: () => {
       toast.success(editingItem ? 'Content entry updated' : 'Content entry added');
       queryClient.invalidateQueries({ queryKey: ['calendar', activeClientId, year, month] });
+      queryClient.invalidateQueries({ queryKey: ['tracker'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['client-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['client-detail-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['client-calendar-summary'] });
       setItemModalOpen(false);
     },
     onError: (err: any) => {
@@ -127,6 +133,12 @@ export function ContentCalendarPage() {
     onSuccess: () => {
       toast.success('Content entry deleted');
       queryClient.invalidateQueries({ queryKey: ['calendar', activeClientId, year, month] });
+      queryClient.invalidateQueries({ queryKey: ['tracker'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['client-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['client-detail-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['client-calendar-summary'] });
       setDeleteTarget(null);
       setItemModalOpen(false);
     },

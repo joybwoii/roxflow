@@ -51,6 +51,8 @@ export function InvoicesPage() {
     onSuccess: () => {
       toast.success('Invoice uploaded');
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['client-metrics'] });
       setModalOpen(false);
     },
     onError: (err: any) => {
@@ -64,6 +66,8 @@ export function InvoicesPage() {
     onSuccess: () => {
       toast.success('Payment status updated');
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['client-metrics'] });
     },
   });
 

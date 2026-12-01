@@ -51,8 +51,12 @@ export function ContentTrackerPage() {
     onSuccess: () => {
       toast.success('Publishing status updated and metrics recalculated');
       queryClient.invalidateQueries({ queryKey: ['tracker', clientId, year, month] });
+      queryClient.invalidateQueries({ queryKey: ['calendar'] });
       queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
       queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['client-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['client-detail-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['client-calendar-summary'] });
       setMarkModalItem(null);
     },
     onError: (err: any) => {

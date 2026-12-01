@@ -69,8 +69,9 @@ export async function generateCalendarPdf(params: {
   year: number;
   items: IContentItem[];
   specialDays: ISpecialDay[];
+  totalDeliverables?: number;
 }): Promise<Buffer> {
-  const { client, month, year, items, specialDays } = params;
+  const { client, month, year, items, specialDays, totalDeliverables } = params;
   const monthLabel = `${MONTH_NAMES[month - 1] || month} ${year}`;
 
   return new Promise((resolve, reject) => {
@@ -84,7 +85,7 @@ export async function generateCalendarPdf(params: {
 
     // Client summary bar
     const postedCount = items.filter((i) => i.publishingStatus === 'POSTED').length;
-    const target = client.monthlyDeliverableTarget;
+    const target = totalDeliverables ?? client.monthlyDeliverableTarget;
     const pendingCount = Math.max(0, target - postedCount);
 
     doc

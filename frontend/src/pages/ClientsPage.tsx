@@ -83,6 +83,14 @@ export function ClientsPage() {
         setCreatedInviteUrl(res.data.invitationUrl);
       }
       queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: ['clients-dropdown'] });
+      queryClient.invalidateQueries({ queryKey: ['client-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['client-detail-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['client-metrics'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['calendar'] });
+      queryClient.invalidateQueries({ queryKey: ['tracker'] });
       setModalOpen(false);
       setEditingClient(null);
     },
@@ -96,6 +104,9 @@ export function ClientsPage() {
     onSuccess: () => {
       toast.success('Client deactivated');
       queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: ['clients-dropdown'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
       setDeactivateTarget(null);
     },
   });

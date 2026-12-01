@@ -56,6 +56,8 @@ export function TicketsPage() {
     onSuccess: (res) => {
       toast.success(`Ticket ${res.data.ticket.ticketNumber} created`);
       queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
       setRaiseOpen(false);
       setNewTicket({
         subject: '',
@@ -90,6 +92,8 @@ export function TicketsPage() {
     onSuccess: () => {
       toast.success('Ticket updated');
       queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
       queryClient.invalidateQueries({ queryKey: ['ticket-detail', activeTicketId] });
     },
   });

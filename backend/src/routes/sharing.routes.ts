@@ -84,7 +84,7 @@ async function buildDocumentBundle(params: {
   const monthName = MONTH_NAMES[params.month - 1] || String(params.month);
 
   if (params.documentType === 'CONTENT_CALENDAR') {
-    const [items, specialDays] = await Promise.all([
+    const [items, specialDays, cycle] = await Promise.all([
       ContentItem.find({
         clientId: client._id,
         month: params.month,
@@ -95,6 +95,11 @@ async function buildDocumentBundle(params: {
         month: params.month,
         year: params.year,
       }).sort({ date: 1 }),
+      (await import('../models/ClientServiceCycle')).ClientServiceCycle.findOne({
+        clientId: client._id,
+        month: params.month,
+        year: params.year,
+      }).lean(),
     ]);
 
     const pdfBuffer = await generateCalendarPdf({
@@ -103,6 +108,7 @@ async function buildDocumentBundle(params: {
       year: params.year,
       items,
       specialDays,
+      totalDeliverables: cycle?.deliverableTarget ?? client.monthlyDeliverableTarget,
     });
 
     return {

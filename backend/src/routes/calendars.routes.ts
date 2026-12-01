@@ -414,12 +414,20 @@ router.get('/:clientId/:year/:month/pdf', async (req, res, next) => {
       return;
     }
 
-    const [items, specialDays] = await Promise.all([
+    const [items, specialDays, metrics] = await Promise.all([
       ContentItem.find({ clientId, year, month }).sort({ publishingDate: 1 }),
       SpecialDay.find({ clientId, year, month }).sort({ date: 1 }),
+      calculateClientMonthlyMetrics(clientId, month, year, req.user!.role),
     ]);
 
-    const pdfBuffer = await generateCalendarPdf({ client, month, year, items, specialDays });
+    const pdfBuffer = await generateCalendarPdf({
+      client,
+      month,
+      year,
+      items,
+      specialDays,
+      totalDeliverables: metrics?.totalDeliverables,
+    });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(

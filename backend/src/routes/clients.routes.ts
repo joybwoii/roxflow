@@ -551,6 +551,49 @@ router.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
 
     await client.save();
 
+    // Sync current month and cycle-start month ClientServiceCycle so dashboard metrics match updated client target/amount/dates
+    const hasCycleFieldChange =
+      data.monthlyDeliverableTarget !== undefined ||
+      data.monthlyServiceAmount !== undefined ||
+      data.invoiceDate !== undefined ||
+      data.serviceCycleStartDate !== undefined ||
+      data.serviceCycleEndDate !== undefined;
+
+    if (hasCycleFieldChange) {
+      const now = new Date();
+      const targetMonths = [
+        { month: now.getMonth() + 1, year: now.getFullYear() },
+        {
+          month: client.serviceCycleStartDate.getMonth() + 1,
+          year: client.serviceCycleStartDate.getFullYear(),
+        },
+      ];
+      const seen = new Set<string>();
+      for (const tm of targetMonths) {
+        const key = `${tm.year}-${tm.month}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await ClientServiceCycle.findOneAndUpdate(
+          { clientId: client._id, month: tm.month, year: tm.year },
+          {
+            clientId: client._id,
+            month: tm.month,
+            year: tm.year,
+            deliverableTarget: client.monthlyDeliverableTarget,
+            serviceAmount: client.monthlyServiceAmount,
+            invoiceDate: new Date(
+              tm.year,
+              tm.month - 1,
+              Math.min(client.invoiceDate, 28)
+            ),
+            cycleStartDate: client.serviceCycleStartDate,
+            cycleEndDate: client.serviceCycleEndDate,
+          },
+          { upsert: true, new: true }
+        );
+      }
+    }
+
     await logActivity({
       actorId: req.user!.id,
       actorRole: req.user!.role,

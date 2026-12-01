@@ -726,4 +726,36 @@ describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
       });
     expect(invPostRes.status).toBe(403);
   });
+
+  it('DATA CONSISTENCY: Updating client monthlyDeliverableTarget syncs ClientServiceCycle, Overview, Metrics, and Calendar', async () => {
+    const now = new Date();
+    const curMonth = now.getMonth() + 1;
+    const curYear = now.getFullYear();
+
+    // Update Client B target from 8 to 14
+    const patchRes = await request(app)
+      .patch(`/api/clients/${clientBId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ monthlyDeliverableTarget: 14 });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.client.monthlyDeliverableTarget).toBe(14);
+
+    // Overview, Metrics, and Calendar all report 14 consistently
+    const [overviewRes, metricsRes, calRes] = await Promise.all([
+      request(app)
+        .get(`/api/clients/overview/summary?month=${curMonth}&year=${curYear}`)
+        .set('Authorization', `Bearer ${adminToken}`),
+      request(app)
+        .get(`/api/clients/${clientBId}/metrics?month=${curMonth}&year=${curYear}`)
+        .set('Authorization', `Bearer ${adminToken}`),
+      request(app)
+        .get(`/api/calendars/${clientBId}/${curYear}/${curMonth}`)
+        .set('Authorization', `Bearer ${adminToken}`),
+    ]);
+
+    const rowB = overviewRes.body.clients.find((c: any) => c._id === clientBId);
+    expect(rowB.monthlyTarget).toBe(14);
+    expect(metricsRes.body.metrics.totalDeliverables).toBe(14);
+    expect(calRes.body.metrics.totalDeliverables).toBe(14);
+  });
 });
