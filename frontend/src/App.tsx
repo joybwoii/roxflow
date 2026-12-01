@@ -52,6 +52,9 @@ const PerformanceReportsPage = lazy(() =>
 const GrowthRecordsPage = lazy(() =>
   import('./pages/GrowthRecordsPage').then((m) => ({ default: m.GrowthRecordsPage }))
 );
+const SharingHistoryPage = lazy(() =>
+  import('./pages/SharingHistoryPage').then((m) => ({ default: m.SharingHistoryPage }))
+);
 const TicketsPage = lazy(() =>
   import('./pages/TicketsPage').then((m) => ({ default: m.TicketsPage }))
 );
@@ -241,6 +244,14 @@ export function App() {
               }
             />
             <Route
+              path="/admin/sharing"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <SharingHistoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/admin/tickets"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
@@ -327,6 +338,14 @@ export function App() {
               element={
                 <ProtectedRoute allowedRoles={['STAFF']}>
                   <GrowthRecordsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/staff/sharing"
+              element={
+                <ProtectedRoute allowedRoles={['STAFF']}>
+                  <SharingHistoryPage />
                 </ProtectedRoute>
               }
             />

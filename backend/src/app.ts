@@ -14,6 +14,7 @@ import growthRecordsRoutes from './routes/growthRecords.routes';
 import invoicesRoutes from './routes/invoices.routes';
 import notificationsRoutes from './routes/notifications.routes';
 import reportsRoutes from './routes/reports.routes';
+import sharingRoutes from './routes/sharing.routes';
 import ticketsRoutes from './routes/tickets.routes';
 import usersRoutes from './routes/users.routes';
 
@@ -78,6 +79,7 @@ export function createApp() {
   app.use('/api/calendars', calendarsRoutes);
   app.use('/api/feed-plans', feedPlansRoutes);
   app.use('/api/reports', reportsRoutes);
+  app.use('/api/sharing', sharingRoutes);
   app.use('/api/tickets', ticketsRoutes);
   app.use('/api/invoices', invoicesRoutes);
   app.use('/api/growth-records', growthRecordsRoutes);

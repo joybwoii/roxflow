@@ -11,10 +11,11 @@ import {
   YAxis,
 } from 'recharts';
 import { toast } from 'sonner';
-import { CheckCircle, Download, Plus, Send } from 'lucide-react';
+import { CheckCircle, Plus, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { api, downloadProtectedFile, uploadFile } from '../lib/api';
+import { api, uploadFile } from '../lib/api';
 import { getMonthName, MONTHS } from '../lib/utils';
+import { DocumentShareActions } from '../components/DocumentShareActions';
 import { Badge, Button, Card, Input, Label, Modal, Select, Textarea } from '../components/ui';
 import { ClientRecord, PerformanceReport } from '../types';
 
@@ -161,18 +162,6 @@ export function PerformanceReportsPage() {
     }
   };
 
-  const handleDownloadPdf = async (report: PerformanceReport) => {
-    try {
-      await downloadProtectedFile(
-        `/reports/${report._id}/pdf`,
-        `ROXFLOW-Report-${report.year}-${String(report.month).padStart(2, '0')}.pdf`
-      );
-      toast.success('Performance Report PDF downloaded');
-    } catch {
-      toast.error('Failed to download report PDF');
-    }
-  };
-
   const chartData = selectedReport
     ? [
         { name: 'Likes', value: selectedReport.engagement.likes },
@@ -296,13 +285,17 @@ export function PerformanceReportsPage() {
                         >
                           View
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleDownloadPdf(r)}
-                        >
-                          <Download className="h-3.5 w-3.5" /> PDF
-                        </Button>
+                        <DocumentShareActions
+                          clientId={typeof r.clientId === 'object' ? r.clientId._id : r.clientId}
+                          documentType="PERFORMANCE_REPORT"
+                          month={r.month}
+                          year={r.year}
+                          reportId={r._id}
+                          downloadPath={`/reports/${r._id}/pdf`}
+                          downloadFilename={`ROXFLOW-Report-${r.year}-${String(r.month).padStart(2, '0')}.pdf`}
+                          canShare={canEdit}
+                          compact
+                        />
                         {user?.role === 'ADMIN' && r.status !== 'PUBLISHED' && (
                           <Button
                             size="sm"
@@ -337,13 +330,25 @@ export function PerformanceReportsPage() {
       >
         {selectedReport && (
           <div className="space-y-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Badge variant="info">
                 Source: {selectedReport.dataSource === 'MANUAL' ? 'Manually Entered' : 'Imported'}
               </Badge>
-              <Button size="sm" onClick={() => handleDownloadPdf(selectedReport)}>
-                <Download className="h-3.5 w-3.5" /> Download Branded PDF
-              </Button>
+              <DocumentShareActions
+                clientId={
+                  typeof selectedReport.clientId === 'object'
+                    ? selectedReport.clientId._id
+                    : selectedReport.clientId
+                }
+                documentType="PERFORMANCE_REPORT"
+                month={selectedReport.month}
+                year={selectedReport.year}
+                reportId={selectedReport._id}
+                downloadPath={`/reports/${selectedReport._id}/pdf`}
+                downloadFilename={`ROXFLOW-Report-${selectedReport.year}-${String(selectedReport.month).padStart(2, '0')}.pdf`}
+                canShare={canEdit}
+                compact
+              />
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

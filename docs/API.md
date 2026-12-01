@@ -48,6 +48,13 @@ Authentication: HTTP-only cookie (`roxflow_token`) or `Authorization: Bearer <to
 - `PATCH /api/reports/:id/status` — Approve or publish report (`ADMIN` for formal approval/publish)
 - `GET /api/reports/:id/pdf` — Download branded Performance Report PDF
 
+## Document Sharing & Integrations (`/api/sharing`)
+- `POST /api/sharing/whatsapp` — Prepare WhatsApp Click-to-Chat link (with signed PDF URL) or send via WhatsApp Business Cloud API (`ADMIN`, `STAFF`)
+- `POST /api/sharing/email` — Email actual generated PDF attachment to client via Resend/SMTP (`ADMIN`, `STAFF`)
+- `GET /api/sharing/history` — View Document Sharing History (`ADMIN`: all, `STAFF`: assigned clients)
+- `GET /api/sharing/download?token=...` — Signed, client-scoped PDF download endpoint
+- `GET /api/sharing/settings` & `PUT /api/sharing/settings` — Admin-only Email & WhatsApp integration settings (secrets masked)
+
 ## Tickets (`/api/tickets`)
 - `GET /api/tickets` — List tickets (role-scoped)
 - `POST /api/tickets` — Raise a new ticket (auto-generates `ROX-YYYY-XXXX` ID and notifies Admin + assigned Staff)

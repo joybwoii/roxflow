@@ -7,10 +7,11 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
 import { toast } from 'sonner';
-import { Download, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { api, downloadProtectedFile, uploadFile } from '../lib/api';
+import { api, uploadFile } from '../lib/api';
 import { formatDate, getMonthName, MONTHS } from '../lib/utils';
+import { DocumentShareActions } from '../components/DocumentShareActions';
 import {
   Badge,
   Button,
@@ -224,19 +225,6 @@ export function ContentCalendarPage() {
     })),
   ];
 
-  const handleExportPdf = async () => {
-    if (!activeClientId) return;
-    try {
-      await downloadProtectedFile(
-        `/calendars/${activeClientId}/${year}/${month}/pdf`,
-        `ROXFLOW-Calendar-${year}-${String(month).padStart(2, '0')}.pdf`
-      );
-      toast.success('Calendar PDF downloaded');
-    } catch {
-      toast.error('Failed to export Calendar PDF');
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -275,9 +263,15 @@ export function ContentCalendarPage() {
               </option>
             ))}
           </Select>
-          <Button variant="outline" onClick={handleExportPdf} disabled={!activeClientId}>
-            <Download className="h-4 w-4" /> Export PDF
-          </Button>
+          <DocumentShareActions
+            clientId={activeClientId}
+            documentType="CONTENT_CALENDAR"
+            month={month}
+            year={year}
+            downloadPath={`/calendars/${activeClientId}/${year}/${month}/pdf`}
+            downloadFilename={`ROXFLOW-Calendar-${year}-${String(month).padStart(2, '0')}.pdf`}
+            canShare={canEdit}
+          />
           {canEdit && (
             <>
               <Button variant="outline" onClick={() => setSpecialModalOpen(true)}>

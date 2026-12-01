@@ -570,4 +570,76 @@ describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
       .send({ email: 'staff@userox.com', password: 'Staff@123' });
     expect(lockedRes.status).toBe(429);
   });
+
+  it('DOCUMENT SHARING: WhatsApp Click-to-Chat, signed PDF download, Email failure logging & Admin settings RBAC', async () => {
+    // Admin prepares WhatsApp Click-to-Chat for Client A's Nov 2026 Content Calendar
+    const waRes = await request(app)
+      .post('/api/sharing/whatsapp')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        clientId: clientAId,
+        documentType: 'CONTENT_CALENDAR',
+        month: 11,
+        year: 2026,
+      });
+    expect(waRes.status).toBe(200);
+    expect(waRes.body.method).toBe('WHATSAPP_CLICK_TO_CHAT');
+    expect(waRes.body.waUrl).toContain('https://wa.me/');
+    expect(waRes.body.log.deliveryStatus).toBe('PREPARED');
+
+    // Signed download URL works and returns a real PDF
+    const token = new URL(waRes.body.secureDownloadUrl).searchParams.get('token');
+    const dlRes = await request(app).get(`/api/sharing/download?token=${token}`);
+    expect(dlRes.status).toBe(200);
+    expect(dlRes.headers['content-type']).toContain('application/pdf');
+
+    // Tampered token is rejected
+    const badDl = await request(app).get('/api/sharing/download?token=tampered-token');
+    expect(badDl.status).toBe(401);
+
+    // Email share without provider configured fails honestly & logs FAILED
+    const emailRes = await request(app)
+      .post('/api/sharing/email')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        clientId: clientAId,
+        documentType: 'PERFORMANCE_REPORT',
+        month: 11,
+        year: 2026,
+        reportId,
+      });
+    expect(emailRes.status).toBe(400);
+    expect(emailRes.body.log.deliveryStatus).toBe('FAILED');
+
+    // Sharing history contains both records
+    const histRes = await request(app)
+      .get('/api/sharing/history')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(histRes.status).toBe(200);
+    expect(histRes.body.logs.length).toBe(2);
+
+    // Client cannot call sharing or history endpoints
+    const clientShareAttempt = await request(app)
+      .post('/api/sharing/whatsapp')
+      .set('Authorization', `Bearer ${clientAToken}`)
+      .send({ clientId: clientAId, documentType: 'CONTENT_CALENDAR', month: 11, year: 2026 });
+    expect(clientShareAttempt.status).toBe(403);
+
+    // Admin can save integration settings; secrets are never returned in GET
+    const putSettings = await request(app)
+      .put('/api/sharing/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: { provider: 'resend', resendApiKey: 're_test_secret_key', senderEmail: 'hello@userox.com' },
+        whatsapp: { enabled: false, phoneNumberId: '123456789' },
+      });
+    expect(putSettings.status).toBe(200);
+
+    const getSettings = await request(app)
+      .get('/api/sharing/settings')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(getSettings.status).toBe(200);
+    expect(getSettings.body.settings.email.hasResendApiKey).toBe(true);
+    expect(getSettings.body.settings.email.resendApiKey).toBeUndefined();
+  });
 });
