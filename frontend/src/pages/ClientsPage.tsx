@@ -32,6 +32,7 @@ export function ClientsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<ClientRecord | null>(null);
+  const [createdInviteUrl, setCreatedInviteUrl] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     businessName: '',
@@ -76,8 +77,11 @@ export function ClientsPage() {
       }
       return api.post('/clients', payload);
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success(editingClient ? 'Client updated' : 'Client created with portal access');
+      if (!editingClient && res.data?.invitationUrl) {
+        setCreatedInviteUrl(res.data.invitationUrl);
+      }
       queryClient.invalidateQueries({ queryKey: ['clients'] });
       setModalOpen(false);
       setEditingClient(null);
@@ -173,10 +177,36 @@ export function ClientsPage() {
             Manage client workspaces, monthly deliverable targets, service cycles, and assigned staff.
           </p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" /> Add Client
-        </Button>
+        {user?.role === 'ADMIN' && (
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" /> Add Client
+          </Button>
+        )}
       </div>
+
+      {createdInviteUrl && (
+        <Card className="p-4 border-emerald-200 bg-emerald-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-emerald-900">
+            <strong>Client Invitation Link Ready:</strong>{' '}
+            <span className="break-all">{createdInviteUrl}</span>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                navigator.clipboard.writeText(createdInviteUrl);
+                toast.success('Invitation link copied');
+              }}
+            >
+              Copy Link
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setCreatedInviteUrl(null)}>
+              Dismiss
+            </Button>
+          </div>
+        </Card>
+      )}
 
       <Card className="p-4 flex items-center gap-3">
         <Search className="h-4 w-4 text-slate-400" />

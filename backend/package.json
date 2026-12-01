@@ -9,6 +9,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed": "tsx src/scripts/seed.ts",
+    "bootstrap:admin": "tsx src/scripts/bootstrapAdmin.ts",
     "reset:fresh": "tsx src/scripts/resetFresh.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

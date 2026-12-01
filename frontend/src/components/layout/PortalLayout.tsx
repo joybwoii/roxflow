@@ -61,6 +61,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
   const adminNav: NavItem[] = [
     { label: 'Overview', to: '/admin', icon: LayoutDashboard },
     { label: 'Clients', to: '/admin/clients', icon: Users },
+    { label: 'Assignments', to: '/admin/assignments', icon: UserCheck },
     { label: 'Staff', to: '/admin/staff', icon: UserCheck },
     { label: 'Content Calendar', to: '/admin/calendar', icon: Calendar },
     { label: 'Content Tracker', to: '/admin/tracker', icon: CheckSquare },

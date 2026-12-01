@@ -438,5 +438,136 @@ describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(adminOverview.status).toBe(200);
     expect(adminOverview.body.missingRecords.length).toBeGreaterThanOrEqual(1);
+
+    // 8. Missing growth metrics never produce misleading 0%
+    const partialRes = await request(app)
+      .post('/api/growth-records')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        reportingMonth: 12,
+        reportingYear: 2026,
+        instagramUsername: 'alphawellness',
+        followers: 11200,
+      });
+    expect(partialRes.status).toBe(201);
+    expect(partialRes.body.comparison.views.direction).toBe('unavailable');
+    expect(partialRes.body.comparison.views.percent).toBeNull();
+  });
+
+  it('SECURITY & RBAC: Staff restrictions, invitation flow, assignments, lockout, session revocation & deactivation', async () => {
+    // Staff cannot create users or clients
+    const staffCreateUser = await request(app)
+      .post('/api/users/staff')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ name: 'Rogue', email: 'rogue@userox.com', password: 'Password123' });
+    expect(staffCreateUser.status).toBe(403);
+
+    const staffCreateClient = await request(app)
+      .post('/api/clients')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        businessName: 'Unauthorized Client',
+        contactPerson: 'Test',
+        email: 'unauth@test.com',
+        phone: '9999999999',
+        businessCategory: 'Tech',
+        monthlyPackageName: 'Starter',
+        monthlyDeliverableTarget: 4,
+        monthlyServiceAmount: 10000,
+        invoiceDate: 1,
+        serviceCycleStartDate: '2026-11-01',
+        serviceCycleEndDate: '2026-11-30',
+      });
+    expect(staffCreateClient.status).toBe(403);
+
+    // Staff cannot access unassigned Client B
+    const unassignedAttempt = await request(app)
+      .get(`/api/clients/${clientBId}`)
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(unassignedAttempt.status).toBe(403);
+
+    // Admin creates Staff 2 via invitation (no explicit password)
+    const inviteRes = await request(app)
+      .post('/api/users/staff')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Invited Staff',
+        email: 'invited@userox.com',
+        designation: 'Content Designer',
+        department: 'Creative',
+      });
+    expect(inviteRes.status).toBe(201);
+    expect(inviteRes.body.invitationUrl).toContain('token=');
+    const rawInviteToken = new URL(inviteRes.body.invitationUrl).searchParams.get('token');
+
+    // Accept invitation & set password
+    const acceptRes = await request(app)
+      .post('/api/auth/accept-invitation')
+      .send({ token: rawInviteToken, password: 'MyNewPassword@1' });
+    expect(acceptRes.status).toBe(200);
+
+    // Login with newly activated account
+    const login2 = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'invited@userox.com', password: 'MyNewPassword@1' });
+    expect(login2.status).toBe(200);
+    const staff2Token = login2.body.token;
+    const staff2Id = login2.body.user.id;
+
+    // Admin assigns Staff 2 to Client B -> immediate access granted
+    const assignRes = await request(app)
+      .put(`/api/clients/${clientBId}/assignments`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        assignments: [{ staffId: staff2Id, roleTitle: 'Primary Account Manager', isPrimary: true }],
+      });
+    expect(assignRes.status).toBe(200);
+
+    const assignedAccess = await request(app)
+      .get(`/api/clients/${clientBId}`)
+      .set('Authorization', `Bearer ${staff2Token}`);
+    expect(assignedAccess.status).toBe(200);
+
+    // Admin removes assignment -> immediate 403
+    await request(app)
+      .put(`/api/clients/${clientBId}/assignments`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ assignments: [] });
+
+    const revokedAccess = await request(app)
+      .get(`/api/clients/${clientBId}`)
+      .set('Authorization', `Bearer ${staff2Token}`);
+    expect(revokedAccess.status).toBe(403);
+
+    // Session revocation invalidates token
+    await request(app)
+      .post('/api/auth/revoke-sessions')
+      .set('Authorization', `Bearer ${staff2Token}`);
+    const afterRevoke = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${staff2Token}`);
+    expect(afterRevoke.status).toBe(401);
+
+    // Deactivated user cannot log in or access protected routes
+    await request(app)
+      .patch(`/api/users/staff/${staff2Id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false });
+    const deactivatedLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'invited@userox.com', password: 'MyNewPassword@1' });
+    expect(deactivatedLogin.status).toBe(401);
+
+    // Account lockout after 5 failed attempts
+    for (let i = 0; i < 5; i++) {
+      await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'staff@userox.com', password: 'WrongPassword!' });
+    }
+    const lockedRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'staff@userox.com', password: 'Staff@123' });
+    expect(lockedRes.status).toBe(429);
   });
 });

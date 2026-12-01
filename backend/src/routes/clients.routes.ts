@@ -1,17 +1,23 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { env } from '../config/env';
 import { assertClientAccess, authenticate, requireRole } from '../middleware/auth';
 import { ActivityLog } from '../models/ActivityLog';
 import { Client } from '../models/Client';
+import { ClientAssignment } from '../models/ClientAssignment';
 import { ClientServiceCycle } from '../models/ClientServiceCycle';
 import { ContentItem } from '../models/ContentItem';
+import { Invitation } from '../models/Invitation';
 import { Invoice } from '../models/Invoice';
 import { PerformanceReport } from '../models/PerformanceReport';
 import { Ticket } from '../models/Ticket';
 import { User } from '../models/User';
 import { logActivity } from '../services/activityLog.service';
+import { sendEmailNotification } from '../services/notification.service';
+import { hashToken } from './auth.routes';
 
 const router = Router();
 router.use(authenticate);
@@ -249,16 +255,13 @@ const createClientSchema = z.object({
   ),
 });
 
-// Create client (Admin or Staff)
-router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+// Create client (ADMIN ONLY — Staff cannot independently create clients or issue client logins)
+router.post('/', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const data = createClientSchema.parse(req.body);
     const clientCode = await generateUniqueClientCode();
 
-    const staffIds = new Set<string>(data.assignedStaff || []);
-    if (req.user!.role === 'STAFF') {
-      staffIds.add(req.user!.id);
-    }
+    const staffIds = Array.from(new Set<string>(data.assignedStaff || []));
 
     const client = await Client.create({
       clientCode,
@@ -277,14 +280,31 @@ router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       invoiceDate: data.invoiceDate,
       serviceCycleStartDate: new Date(data.serviceCycleStartDate),
       serviceCycleEndDate: new Date(data.serviceCycleEndDate),
-      assignedStaff: Array.from(staffIds).map((id) => new mongoose.Types.ObjectId(id)),
+      assignedStaff: staffIds.map((id) => new mongoose.Types.ObjectId(id)),
       createdBy: new mongoose.Types.ObjectId(req.user!.id),
     });
 
-    // Create client portal login user if email doesn't already exist
+    for (let i = 0; i < staffIds.length; i++) {
+      await ClientAssignment.findOneAndUpdate(
+        { clientId: client._id, staffId: staffIds[i] },
+        {
+          clientId: client._id,
+          staffId: new mongoose.Types.ObjectId(staffIds[i]),
+          roleTitle: i === 0 ? 'Primary Account Manager' : 'Team Member',
+          isPrimary: i === 0,
+          assignedBy: new mongoose.Types.ObjectId(req.user!.id),
+        },
+        { upsert: true }
+      );
+    }
+
+    // Create client portal login user & invitation
+    let invitationUrl: string | undefined;
     let portalUser = await User.findOne({ email: data.email.toLowerCase() });
     if (!portalUser) {
-      const passwordHash = await bcrypt.hash(data.portalPassword || 'RoxflowClient@123', 10);
+      const hasExplicitPassword = Boolean(data.portalPassword);
+      const tempSecret = data.portalPassword || crypto.randomBytes(16).toString('hex');
+      const passwordHash = await bcrypt.hash(tempSecret, 10);
       portalUser = await User.create({
         name: data.contactPerson,
         email: data.email.toLowerCase(),
@@ -293,9 +313,27 @@ router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
         phone: data.phone,
         clientId: client._id,
         isActive: true,
+        invitationStatus: hasExplicitPassword ? 'ACTIVE' : 'PENDING',
       });
       client.userId = portalUser._id;
       await client.save();
+
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      await Invitation.create({
+        email: portalUser.email,
+        userId: portalUser._id,
+        role: 'CLIENT',
+        clientId: client._id,
+        tokenHash: hashToken(rawToken),
+        expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
+        invitedBy: new mongoose.Types.ObjectId(req.user!.id),
+      });
+      invitationUrl = `${env.frontendUrl}/accept-invitation?token=${rawToken}`;
+      await sendEmailNotification(
+        portalUser.email,
+        `Welcome to ROXFLOW — ${client.businessName} Portal`,
+        `<p>Hello ${data.contactPerson},</p><p>Your ROXFLOW Client Portal for ${client.businessName} is ready. Set your password and activate your account here:</p><p><a href="${invitationUrl}">${invitationUrl}</a></p>`
+      );
     }
 
     // Create initial service cycle record for current month
@@ -331,7 +369,7 @@ router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       'assignedStaff',
       'name email designation'
     );
-    res.status(201).json({ client: populated });
+    res.status(201).json({ client: populated, invitationUrl });
   } catch (err) {
     next(err);
   }
@@ -545,6 +583,81 @@ router.get('/:id/cycles', async (req, res, next) => {
       month: -1,
     });
     res.json({ cycles });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Dedicated Client Assignment Management (Admin assigns/reassigns staff with roles)
+router.get('/:id/assignments', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+  try {
+    const clientId = String(req.params.id);
+    const access = await assertClientAccess(req.user!, clientId);
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const assignments = await ClientAssignment.find({ clientId })
+      .populate('staffId', 'name email designation department isActive')
+      .sort({ isPrimary: -1, createdAt: 1 });
+    res.json({ assignments });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const assignmentsSchema = z.object({
+  assignments: z.array(
+    z.object({
+      staffId: z.string(),
+      roleTitle: z.string().min(2).default('Account Manager'),
+      isPrimary: z.boolean().default(false),
+    })
+  ),
+});
+
+router.put('/:id/assignments', requireRole('ADMIN'), async (req, res, next) => {
+  try {
+    const clientId = String(req.params.id);
+    const { assignments } = assignmentsSchema.parse(req.body);
+    const client = await Client.findById(clientId);
+    if (!client) {
+      res.status(404).json({ message: 'Client not found' });
+      return;
+    }
+
+    await ClientAssignment.deleteMany({ clientId });
+    if (assignments.length > 0) {
+      await ClientAssignment.insertMany(
+        assignments.map((a) => ({
+          clientId: client._id,
+          staffId: new mongoose.Types.ObjectId(a.staffId),
+          roleTitle: a.roleTitle,
+          isPrimary: a.isPrimary,
+          assignedBy: new mongoose.Types.ObjectId(req.user!.id),
+        }))
+      );
+    }
+
+    client.assignedStaff = assignments.map((a) => new mongoose.Types.ObjectId(a.staffId));
+    await client.save();
+
+    await logActivity({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      clientId,
+      action: 'UPDATE_CLIENT_ASSIGNMENTS',
+      entityType: 'ClientAssignment',
+      entityId: clientId,
+      details: { count: assignments.length },
+    });
+
+    const updated = await ClientAssignment.find({ clientId }).populate(
+      'staffId',
+      'name email designation department'
+    );
+    res.json({ assignments: updated });
   } catch (err) {
     next(err);
   }

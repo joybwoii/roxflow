@@ -22,6 +22,18 @@ const ClientsPage = lazy(() =>
 const ClientDetailPage = lazy(() =>
   import('./pages/ClientsPage').then((m) => ({ default: m.ClientDetailPage }))
 );
+const ClientAssignmentsPage = lazy(() =>
+  import('./pages/ClientAssignmentsPage').then((m) => ({ default: m.ClientAssignmentsPage }))
+);
+const AcceptInvitationPage = lazy(() =>
+  import('./pages/AcceptInvitationPage').then((m) => ({ default: m.AcceptInvitationPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotResetPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ForgotResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
 const StaffManagementPage = lazy(() =>
   import('./pages/StaffManagementPage').then((m) => ({ default: m.StaffManagementPage }))
 );
@@ -122,6 +134,30 @@ export function App() {
             <Route path="/admin/login" element={<LoginPage portalRole="ADMIN" />} />
             <Route path="/staff/login" element={<LoginPage portalRole="STAFF" />} />
             <Route path="/client/login" element={<LoginPage portalRole="CLIENT" />} />
+            <Route
+              path="/accept-invitation"
+              element={
+                <Suspense fallback={<PageLoader />}>
+                  <AcceptInvitationPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <Suspense fallback={<PageLoader />}>
+                  <ForgotPasswordPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/reset-password"
+              element={
+                <Suspense fallback={<PageLoader />}>
+                  <ResetPasswordPage />
+                </Suspense>
+              }
+            />
 
             {/* ADMIN PORTAL */}
             <Route
@@ -145,6 +181,14 @@ export function App() {
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
                   <ClientDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/assignments"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <ClientAssignmentsPage />
                 </ProtectedRoute>
               }
             />

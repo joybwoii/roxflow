@@ -49,6 +49,20 @@ export function ClientDashboardPage() {
     },
   });
 
+  const { data: growthSummary } = useQuery({
+    queryKey: ['client-growth-summary', clientId],
+    enabled: Boolean(clientId),
+    retry: false,
+    queryFn: async () => {
+      try {
+        const res = await api.get(`/growth-records/client-summary/${clientId}`);
+        return res.data;
+      } catch {
+        return null;
+      }
+    },
+  });
+
   if (!clientId) {
     return (
       <Card className="p-8 text-center text-slate-600">
@@ -190,6 +204,46 @@ export function ClientDashboardPage() {
           </Link>
         </Card>
       </div>
+
+      {/* Optional Admin-Enabled Growth Summary (Never exposes internal staff notes) */}
+      {growthSummary?.latest && (
+        <Card className="p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div className="text-sm font-semibold text-slate-900">
+              Published Instagram Growth Summary —{' '}
+              {getMonthName(growthSummary.latest.reportingMonth)}{' '}
+              {growthSummary.latest.reportingYear}
+            </div>
+            <Badge variant="success">@{growthSummary.latest.instagramUsername}</Badge>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+            <div className="rounded-xl bg-slate-50 p-3">
+              <div className="text-xs text-slate-500">Followers</div>
+              <div className="font-bold text-slate-900">
+                {growthSummary.latest.followers?.toLocaleString() ?? '—'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <div className="text-xs text-slate-500">Monthly Views</div>
+              <div className="font-bold text-slate-900">
+                {growthSummary.latest.views?.toLocaleString() ?? '—'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <div className="text-xs text-slate-500">Accounts Reached</div>
+              <div className="font-bold text-slate-900">
+                {growthSummary.latest.reach?.toLocaleString() ?? '—'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <div className="text-xs text-slate-500">Profile Visits</div>
+              <div className="font-bold text-slate-900">
+                {growthSummary.latest.profileVisits?.toLocaleString() ?? '—'}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Filtered Content Records for Selected Month */}
       <Card className="overflow-hidden">

@@ -135,7 +135,17 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
               </div>
 
               <div>
-                <Label htmlFor="password">Password</Label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <Label htmlFor="password" className="mb-0">
+                    Password
+                  </Label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-medium text-rose-600 hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <Input
                   id="password"
                   type="password"

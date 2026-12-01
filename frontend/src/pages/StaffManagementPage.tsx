@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Pencil, Plus } from 'lucide-react';
+import { Mail, Pencil, Plus } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '../components/ui';
@@ -11,12 +11,14 @@ export function StaffManagementPage() {
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<StaffMember | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: '',
     email: '',
     password: '',
     phone: '',
     designation: 'Social Media Strategist',
+    department: 'Content & Social',
     role: 'STAFF' as 'STAFF' | 'ADMIN',
     isActive: true,
   });
@@ -33,6 +35,7 @@ export function StaffManagementPage() {
           name: form.name,
           phone: form.phone,
           designation: form.designation,
+          department: form.department,
           isActive: form.isActive,
         };
         if (form.password) payload.password = form.password;
@@ -40,13 +43,24 @@ export function StaffManagementPage() {
       }
       return api.post('/users/staff', form);
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success(editing ? 'Staff account updated' : 'Staff account created');
+      if (!editing && res.data?.invitationUrl) {
+        setInviteUrl(res.data.invitationUrl);
+      }
       queryClient.invalidateQueries({ queryKey: ['staff-list'] });
       setModalOpen(false);
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Failed to save staff member');
+    },
+  });
+
+  const inviteMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/users/staff/${id}/invite`),
+    onSuccess: (res) => {
+      setInviteUrl(res.data.invitationUrl);
+      toast.success('Invitation link generated');
     },
   });
 
@@ -58,6 +72,7 @@ export function StaffManagementPage() {
       password: '',
       phone: '',
       designation: 'Social Media Strategist',
+      department: 'Content & Social',
       role: 'STAFF',
       isActive: true,
     });
@@ -72,6 +87,7 @@ export function StaffManagementPage() {
       password: '',
       phone: s.phone || '',
       designation: s.designation || '',
+      department: (s as any).department || 'Content & Social',
       role: s.role,
       isActive: s.isActive,
     });
@@ -91,6 +107,29 @@ export function StaffManagementPage() {
           <Plus className="h-4 w-4" /> Add Staff Member
         </Button>
       </div>
+
+      {inviteUrl && (
+        <Card className="p-4 border-emerald-200 bg-emerald-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-emerald-900">
+            <strong>Staff Invitation Link:</strong> <span className="break-all">{inviteUrl}</span>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                navigator.clipboard.writeText(inviteUrl);
+                toast.success('Invitation link copied');
+              }}
+            >
+              Copy Link
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setInviteUrl(null)}>
+              Dismiss
+            </Button>
+          </div>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -131,7 +170,15 @@ export function StaffManagementPage() {
                     <td className="px-6 py-4 text-xs text-slate-500">
                       {formatDate(s.lastLoginAt)}
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 text-right space-x-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="Issue Invitation Link"
+                        onClick={() => inviteMutation.mutate(s._id)}
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => openEdit(s)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -175,21 +222,33 @@ export function StaffManagementPage() {
             />
           </div>
           <div>
-            <Label>{editing ? 'New Password (optional)' : 'Password *'}</Label>
+            <Label>
+              {editing ? 'New Password (optional)' : 'Initial Password (optional — or send invite link)'}
+            </Label>
             <Input
               type="password"
-              required={!editing}
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder={editing ? 'Leave blank to keep current password' : 'Minimum 6 characters'}
+              placeholder={
+                editing
+                  ? 'Leave blank to keep current password'
+                  : 'Leave blank to send an invitation setup link'
+              }
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-3">
             <div>
               <Label>Designation</Label>
               <Input
                 value={form.designation}
                 onChange={(e) => setForm({ ...form, designation: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>Department</Label>
+              <Input
+                value={form.department}
+                onChange={(e) => setForm({ ...form, department: e.target.value })}
               />
             </div>
             <div>

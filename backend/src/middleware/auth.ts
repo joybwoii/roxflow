@@ -11,6 +11,7 @@ export interface AuthUser {
   email: string;
   role: UserRole;
   clientId?: string;
+  tokenVersion?: number;
 }
 
 declare global {
@@ -65,10 +66,20 @@ export async function authenticate(
     }
 
     const decoded = jwt.verify(token, env.jwtSecret) as AuthUser;
-    const user = await User.findById(decoded.id).select('name email role clientId isActive');
+    const user = await User.findById(decoded.id).select(
+      'name email role clientId isActive tokenVersion mustChangePassword'
+    );
 
     if (!user || !user.isActive) {
       res.status(401).json({ message: 'Invalid or inactive account' });
+      return;
+    }
+
+    if (
+      typeof decoded.tokenVersion === 'number' &&
+      decoded.tokenVersion !== user.tokenVersion
+    ) {
+      res.status(401).json({ message: 'Session has been revoked. Please sign in again.' });
       return;
     }
 
@@ -78,6 +89,7 @@ export async function authenticate(
       email: user.email,
       role: user.role,
       clientId: user.clientId ? user.clientId.toString() : undefined,
+      tokenVersion: user.tokenVersion,
     };
 
     next();

@@ -1,20 +1,24 @@
 # ROXFLOW — Database Architecture, Deployment & Testing Guide
 
-## 1. MongoDB Collections (13 Collections)
+## 1. MongoDB Collections (17 Collections)
 
-1. **`users`** — Admin, Staff, and Client login accounts (`role: ADMIN | STAFF | CLIENT`, `clientId` reference for clients, bcrypt password hashes).
-2. **`clients`** — Client business profiles, unique `clientCode`, package & deliverable targets, service cycle dates, `assignedStaff[]`.
-3. **`clientservicecycles`** — Month-by-month configurable service cycle dates, deliverable targets, and invoice dates (`{ clientId, year, month }` unique index).
-4. **`contentcalendars`** — Monthly calendar headers (`{ clientId, year, month }` unique index).
-5. **`contentitems`** — Individual scheduled deliverables with `contentCode`, `contentType`, `publishingDate`, `publishingStatus` (`NOT_POSTED | POSTED`), `publishedUrl`, creative URLs.
-6. **`specialdays`** — Festivals, holidays, anniversaries, and campaign dates per client/month.
-7. **`feedplans`** — 3-column Instagram visual feed layout (`items[]` ordered by drag-and-drop), separate from publishing status.
-8. **`performancereports`** — Monthly analytics (`accountPerformance`, `engagement`, `contentPerformance`, `observations`, `screenshots`, `status: DRAFT | SUBMITTED | APPROVED | PUBLISHED`).
-9. **`tickets`** — Support tickets with unique `ticketNumber` (`ROX-YYYY-XXXX`), `category`, `priority`, `status`.
-10. **`ticketmessages`** — Threaded replies and `isInternalNote` (never returned to `CLIENT` role).
-11. **`invoices`** — Monthly billing records linked to `clientId` and `serviceCycleId`, with payment status and PDF reference.
-12. **`notifications`** — In-app notification records for tickets, reports, calendars, and invoices.
-13. **`activitylogs`** — Audit trail of key system actions.
+1. **`users`** — Admin, Staff, and Client login accounts (`role`, `invitationStatus`, `mustChangePassword`, `tokenVersion`, `failedLoginAttempts`, `lockUntil`).
+2. **`clients`** — Client business profiles, unique `clientCode`, package & deliverable targets, service cycle dates, `assignedStaff[]`, `showGrowthSummaryToClient`.
+3. **`ClientAssignments`** — Dedicated staff-to-client assignment records (`roleTitle`, `isPrimary`, `assignedBy`).
+4. **`clientservicecycles`** — Month-by-month configurable service cycle dates, deliverable targets, and invoice dates (`{ clientId, year, month }` unique index).
+5. **`contentcalendars`** — Monthly calendar headers (`{ clientId, year, month }` unique index).
+6. **`contentitems`** — Individual scheduled deliverables with `contentCode`, `contentType`, `publishingDate`, `publishingStatus` (`NOT_POSTED | POSTED`), `publishedUrl`, creative URLs.
+7. **`specialdays`** — Festivals, holidays, anniversaries, and campaign dates per client/month.
+8. **`feedplans`** — 3-column Instagram visual feed layout (`items[]` ordered by drag-and-drop), separate from publishing status.
+9. **`ClientGrowthRecords`** — Historical monthly Instagram growth metrics & month-over-month comparison data (`{ clientId, reportingMonth, reportingYear }` unique index).
+10. **`performancereports`** — Monthly analytics (`accountPerformance`, `engagement`, `contentPerformance`, `observations`, `screenshots`, `status`).
+11. **`tickets`** — Support tickets with unique `ticketNumber` (`ROX-YYYY-XXXX`), `category`, `priority`, `status`.
+12. **`ticketmessages`** — Threaded replies and `isInternalNote` (never returned to `CLIENT` role).
+13. **`invoices`** — Monthly billing records linked to `clientId` and `serviceCycleId`, with payment status and PDF reference.
+14. **`notifications`** — In-app notification records for tickets, reports, calendars, and invoices.
+15. **`activitylogs`** — Audit trail of key system actions.
+16. **`Invitations`** — Hashed one-time Staff & Client activation tokens (72-hour expiry).
+17. **`PasswordResetTokens`** — Hashed one-time password reset tokens (1-hour expiry).
 
 ---
 
@@ -56,3 +60,31 @@ Run with:
 ```bash
 cd backend && npm test
 ```
+
+---
+
+## 4. Admin Bootstrap & User Onboarding
+
+1. **First-Run Admin Bootstrap (No Hardcoded Credentials):**
+   ```powershell
+   cd backend
+   $env:ADMIN_BOOTSTRAP_EMAIL="your-admin@company.com"
+   $env:ADMIN_BOOTSTRAP_PASSWORD="YourStrongPassword123!"
+   npm run bootstrap:admin
+   ```
+2. **Creating Staff:** Log in as Admin → **Staff** (`/admin/staff`) → **Add Staff Member**. Leave the password blank to generate an invitation link (`/accept-invitation?token=...`) or set an initial password.
+3. **Creating Clients & Assignments:** Log in as Admin → **Clients** (`/admin/clients`) → **Add Client** to create the client workspace, portal login, and invitation link. Use **Assignments** (`/admin/assignments`) to manage Primary Account Managers and team roles.
+
+---
+
+## 5. Backup & Recovery (MongoDB Atlas)
+
+- **Automated Backups:** Enable Continuous Cloud Backup or Daily Snapshots in MongoDB Atlas (`Cluster → Backup`).
+- **Manual Export (`mongodump`):**
+  ```bash
+  mongodump --uri="$MONGODB_URI" --out=./backups/roxflow-$(date +%F)
+  ```
+- **Restore (`mongorestore`):**
+  ```bash
+  mongorestore --uri="$MONGODB_URI" --drop ./backups/roxflow-YYYY-MM-DD
+  ```
