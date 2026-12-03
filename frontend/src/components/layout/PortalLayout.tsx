@@ -226,7 +226,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-zinc-200 bg-white shadow-xl z-50 overflow-hidden">
+                <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-zinc-200 bg-white shadow-xl z-50 overflow-hidden">
                   <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
                     <span className="text-sm font-bold text-zinc-900">Notifications</span>
                     {unreadCount > 0 && (
@@ -275,7 +275,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-5 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-3.5 sm:p-5 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>
     </div>
   );

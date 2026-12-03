@@ -185,10 +185,10 @@ export function PerformanceReportsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {!isClient && (
             <Select
-              className="w-44"
+              className="w-full sm:w-44"
               value={filterClientId}
               onChange={(e) => setFilterClientId(e.target.value)}
             >

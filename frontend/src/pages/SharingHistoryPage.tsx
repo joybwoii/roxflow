@@ -45,8 +45,8 @@ export function SharingHistoryPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Select className="w-44" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <Select className="w-full sm:w-44" value={clientId} onChange={(e) => setClientId(e.target.value)}>
             <option value="">All Clients</option>
             {clients.map((c) => (
               <option key={c._id} value={c._id}>
@@ -55,7 +55,7 @@ export function SharingHistoryPage() {
             ))}
           </Select>
           <Select
-            className="w-44"
+            className="w-full sm:w-44"
             value={documentType}
             onChange={(e) => setDocumentType(e.target.value)}
           >
@@ -64,7 +64,7 @@ export function SharingHistoryPage() {
             <option value="PERFORMANCE_REPORT">Performance Report</option>
           </Select>
           <Select
-            className="w-44"
+            className="w-full sm:w-44"
             value={sharingMethod}
             onChange={(e) => setSharingMethod(e.target.value)}
           >

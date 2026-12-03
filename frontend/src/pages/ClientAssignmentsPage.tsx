@@ -89,9 +89,9 @@ export function ClientAssignmentsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Select
-            className="w-56"
+            className="w-full sm:w-56"
             value={selectedClientId}
             onChange={(e) => setSelectedClientId(e.target.value)}
           >

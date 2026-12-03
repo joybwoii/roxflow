@@ -165,23 +165,23 @@ export function Modal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-zinc-950/40 p-0 sm:p-4 backdrop-blur-sm">
       <div
         className={cn(
-          'w-full rounded-3xl border border-zinc-200 bg-white shadow-2xl max-h-[90vh] flex flex-col overflow-hidden',
+          'w-full rounded-t-3xl sm:rounded-3xl border border-zinc-200 bg-white shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden',
           maxWidth
         )}
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 px-6 py-4">
-          <h3 className="text-base font-bold text-zinc-900">{title}</h3>
+        <div className="flex items-center justify-between border-b border-zinc-100 px-4 sm:px-6 py-3.5 sm:py-4">
+          <h3 className="text-base font-bold text-zinc-900 pr-4">{title}</h3>
           <button
             onClick={onClose}
-            className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer transition-colors"
+            className="rounded-full p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        <div className="overflow-y-auto px-4 sm:px-6 py-4 sm:py-5">{children}</div>
       </div>
     </div>
   );

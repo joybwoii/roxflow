@@ -123,7 +123,7 @@ export function SettingsProfilePage() {
             <Label>Email Address</Label>
             <Input value={user?.email || ''} disabled />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label>Phone</Label>
               <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -136,7 +136,7 @@ export function SettingsProfilePage() {
 
           <div className="pt-4 border-t border-zinc-100 space-y-3">
             <div className="text-xs font-semibold text-zinc-700">Change Password (Optional)</div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label>Current Password</Label>
                 <Input

@@ -62,22 +62,22 @@ export function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Select className="w-36" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+          <Select className="w-full sm:w-36" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
             {MONTHS.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
               </option>
             ))}
           </Select>
-          <Select className="w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          <Select className="w-full sm:w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
             {[2024, 2025, 2026, 2027].map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>
             ))}
           </Select>
-          <Select className="w-44" value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+          <Select className="col-span-2 w-full sm:w-44" value={staffId} onChange={(e) => setStaffId(e.target.value)}>
             <option value="">All Staff</option>
             {(staffData || []).map((s: { _id: string; name: string }) => (
               <option key={s._id} value={s._id}>

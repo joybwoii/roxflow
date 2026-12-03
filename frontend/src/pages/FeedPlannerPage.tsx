@@ -205,10 +205,10 @@ export function FeedPlannerPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           {!isClient && (
             <Select
-              className="w-48"
+              className="w-full sm:w-48"
               value={activeClientId}
               onChange={(e) => setSelectedClientId(e.target.value)}
             >
@@ -219,7 +219,7 @@ export function FeedPlannerPage() {
               ))}
             </Select>
           )}
-          <Select className="w-32" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+          <Select className="flex-1 sm:flex-none sm:w-32" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
             {MONTHS.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}

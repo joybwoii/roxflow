@@ -394,10 +394,10 @@ export function GrowthRecordsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           {tab !== 'admin-overview' && (
             <Select
-              className="w-52"
+              className="w-full sm:w-52"
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
             >

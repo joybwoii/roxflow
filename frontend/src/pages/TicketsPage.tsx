@@ -129,9 +129,9 @@ export function TicketsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Select
-            className="w-44"
+            className="w-full sm:w-44"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -235,7 +235,7 @@ export function TicketsPage() {
               placeholder="Brief summary of your request"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Category *</Label>
               <Select

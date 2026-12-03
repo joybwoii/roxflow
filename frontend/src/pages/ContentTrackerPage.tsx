@@ -77,15 +77,15 @@ export function ContentTrackerPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Select className="w-48" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <Select className="w-full sm:w-48" value={clientId} onChange={(e) => setClientId(e.target.value)}>
             {clients.map((c) => (
               <option key={c._id} value={c._id}>
                 {c.businessName}
               </option>
             ))}
           </Select>
-          <Select className="w-32" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+          <Select className="flex-1 sm:flex-none sm:w-32" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
             {MONTHS.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
