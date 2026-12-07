@@ -757,5 +757,39 @@ describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
     expect(rowB.monthlyTarget).toBe(14);
     expect(metricsRes.body.metrics.totalDeliverables).toBe(14);
     expect(calRes.body.metrics.totalDeliverables).toBe(14);
+
+    // Creating content with publishingDate in Jan 2027 (even if month=12 is sent) derives month=1, year=2027
+    const janItemRes = await request(app)
+      .post('/api/calendars/items')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        clientId: clientBId,
+        month: 12,
+        year: 2026,
+        title: 'New Year Reel',
+        contentType: 'REEL',
+        publishingDate: '2027-01-05',
+      });
+    expect(janItemRes.status).toBe(201);
+    expect(janItemRes.body.item.month).toBe(1);
+    expect(janItemRes.body.item.year).toBe(2027);
+
+    // Moving that item to Feb 2027 moves it out of Jan 2027 and into Feb 2027
+    const moveRes = await request(app)
+      .patch(`/api/calendars/items/${janItemRes.body.item._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ publishingDate: '2027-02-10' });
+    expect(moveRes.status).toBe(200);
+    expect(moveRes.body.item.month).toBe(2);
+    expect(moveRes.body.item.year).toBe(2027);
+
+    const janCal = await request(app)
+      .get(`/api/calendars/${clientBId}/2027/1`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const febCal = await request(app)
+      .get(`/api/calendars/${clientBId}/2027/2`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(janCal.body.items.length).toBe(0);
+    expect(febCal.body.items.length).toBe(1);
   });
 });

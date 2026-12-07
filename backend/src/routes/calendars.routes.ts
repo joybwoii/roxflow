@@ -14,6 +14,15 @@ import { calculateClientMonthlyMetrics } from './clients.routes';
 const router = Router();
 router.use(authenticate);
 
+function extractMonthYear(dateInput: string | Date): { date: Date; month: number; year: number } {
+  const d = new Date(dateInput);
+  return {
+    date: d,
+    month: d.getUTCMonth() + 1,
+    year: d.getUTCFullYear(),
+  };
+}
+
 async function generateContentCode(): Promise<string> {
   const count = await ContentItem.countDocuments();
   const code = `CNT-${new Date().getFullYear()}-${String(count + 1).padStart(5, '0')}`;
@@ -138,18 +147,22 @@ router.post('/items', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       return;
     }
 
-    // Ensure calendar exists for this client+month+year
+    const { date: pubDate, month: itemMonth, year: itemYear } = extractMonthYear(
+      data.publishingDate
+    );
+
+    // Ensure calendar exists for this client+month+year derived from publishingDate
     let calendar = await ContentCalendar.findOne({
       clientId: data.clientId,
-      month: data.month,
-      year: data.year,
+      month: itemMonth,
+      year: itemYear,
     });
     if (!calendar) {
       calendar = await ContentCalendar.create({
         clientId: new mongoose.Types.ObjectId(data.clientId),
-        month: data.month,
-        year: data.year,
-        title: `Content Calendar ${data.month}/${data.year}`,
+        month: itemMonth,
+        year: itemYear,
+        title: `Content Calendar ${itemMonth}/${itemYear}`,
         status: 'PUBLISHED',
         createdBy: new mongoose.Types.ObjectId(req.user!.id),
       });
@@ -160,12 +173,12 @@ router.post('/items', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       contentCode,
       calendarId: calendar._id,
       clientId: new mongoose.Types.ObjectId(data.clientId),
-      month: data.month,
-      year: data.year,
+      month: itemMonth,
+      year: itemYear,
       title: data.title,
       description: data.description,
       contentType: data.contentType,
-      publishingDate: new Date(data.publishingDate),
+      publishingDate: pubDate,
       publishingTime: data.publishingTime,
       caption: data.caption,
       hashtags: data.hashtags,
@@ -190,7 +203,12 @@ router.post('/items', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       details: { title: item.title, contentCode },
     });
 
-    const metrics = await calculateClientMonthlyMetrics(data.clientId, data.month, data.year);
+    const metrics = await calculateClientMonthlyMetrics(
+      data.clientId,
+      itemMonth,
+      itemYear,
+      req.user!.role
+    );
     res.status(201).json({ item, metrics });
   } catch (err) {
     next(err);
@@ -232,7 +250,32 @@ router.patch('/items/:itemId', requireRole('ADMIN', 'STAFF'), async (req, res, n
     if (data.title !== undefined) item.title = data.title;
     if (data.description !== undefined) item.description = data.description;
     if (data.contentType !== undefined) item.contentType = data.contentType;
-    if (data.publishingDate !== undefined) item.publishingDate = new Date(data.publishingDate);
+    if (data.publishingDate !== undefined) {
+      const { date: pubDate, month: itemMonth, year: itemYear } = extractMonthYear(
+        data.publishingDate
+      );
+      item.publishingDate = pubDate;
+      if (item.month !== itemMonth || item.year !== itemYear) {
+        let targetCalendar = await ContentCalendar.findOne({
+          clientId: item.clientId,
+          month: itemMonth,
+          year: itemYear,
+        });
+        if (!targetCalendar) {
+          targetCalendar = await ContentCalendar.create({
+            clientId: item.clientId,
+            month: itemMonth,
+            year: itemYear,
+            title: `Content Calendar ${itemMonth}/${itemYear}`,
+            status: 'PUBLISHED',
+            createdBy: new mongoose.Types.ObjectId(req.user!.id),
+          });
+        }
+        item.month = itemMonth;
+        item.year = itemYear;
+        item.calendarId = targetCalendar._id;
+      }
+    }
     if (data.publishingTime !== undefined) item.publishingTime = data.publishingTime;
     if (data.caption !== undefined) item.caption = data.caption;
     if (data.hashtags !== undefined) item.hashtags = data.hashtags;

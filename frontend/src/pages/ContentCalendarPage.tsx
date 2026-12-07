@@ -114,7 +114,7 @@ export function ContentCalendarPage() {
     },
     onSuccess: () => {
       toast.success(editingItem ? 'Content entry updated' : 'Content entry added');
-      queryClient.invalidateQueries({ queryKey: ['calendar', activeClientId, year, month] });
+      queryClient.invalidateQueries({ queryKey: ['calendar'] });
       queryClient.invalidateQueries({ queryKey: ['tracker'] });
       queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
       queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
@@ -367,6 +367,15 @@ export function ContentCalendarPage() {
             left: 'prev,next today',
             center: 'title',
             right: 'dayGridMonth,timeGridWeek,listMonth',
+          }}
+          datesSet={(arg) => {
+            const viewDate = arg.view.currentStart;
+            const nextMonth = viewDate.getMonth() + 1;
+            const nextYear = viewDate.getFullYear();
+            if (arg.view.type === 'dayGridMonth' && (nextMonth !== month || nextYear !== year)) {
+              setMonth(nextMonth);
+              setYear(nextYear);
+            }
           }}
           events={calendarEvents}
           dateClick={(info) => {
