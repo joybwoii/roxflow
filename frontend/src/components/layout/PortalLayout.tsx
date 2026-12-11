@@ -132,7 +132,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
               <img src="/logo.png" alt="Userox flow" className="h-9 w-auto object-contain" />
             </div>
           ) : (
-            <img src="/logo.png" alt="Userox flow" className="mx-auto h-7 w-7 object-contain" />
+            <img src="/icon-192.png" alt="Userox flow" className="mx-auto h-8 w-8 rounded-lg object-contain" />
           )}
 
           <button
@@ -192,7 +192,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-zinc-200/70 bg-white/85 backdrop-blur-md px-4 lg:px-8">
+        <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between border-b border-zinc-200/70 bg-white/85 backdrop-blur-md px-4 lg:px-8 pt-[env(safe-area-inset-top)]">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
@@ -275,7 +275,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-3.5 sm:p-5 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-3.5 sm:p-5 lg:p-8 pb-[max(1.25rem,env(safe-area-inset-bottom))] max-w-7xl w-full mx-auto">{children}</main>
       </div>
     </div>
   );

@@ -176,6 +176,7 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
 
     let totalMonthlyDeliverables = 0;
     let totalPostedContent = 0;
+    let totalPendingContent = 0;
     const clientRows = [];
 
     for (let idx = 0; idx < clients.length; idx++) {
@@ -185,6 +186,7 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
         if (c.accountStatus === 'ACTIVE') {
           totalMonthlyDeliverables += metrics.totalDeliverables;
           totalPostedContent += metrics.postedCount;
+          totalPendingContent += metrics.pendingCount;
         }
         const row: Record<string, unknown> = {
           _id: c._id,
@@ -205,7 +207,6 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
       }
     }
 
-    const totalPendingContent = Math.max(0, totalMonthlyDeliverables - totalPostedContent);
     const monthlyCompletionPercentage =
       totalMonthlyDeliverables > 0
         ? Number(((totalPostedContent / totalMonthlyDeliverables) * 100).toFixed(2))
@@ -388,7 +389,7 @@ router.post('/', requireRole('ADMIN'), async (req, res, next) => {
         year: y,
         deliverableTarget: data.monthlyDeliverableTarget,
         serviceAmount: data.monthlyServiceAmount,
-        invoiceDate: new Date(y, m - 1, Math.min(data.invoiceDate, 28)),
+        invoiceDate: new Date(y, m - 1, Math.min(data.invoiceDate, new Date(y, m, 0).getDate())),
         cycleStartDate: startDate,
         cycleEndDate: new Date(data.serviceCycleEndDate),
       },

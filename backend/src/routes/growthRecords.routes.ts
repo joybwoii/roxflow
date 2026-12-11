@@ -18,8 +18,8 @@ export interface MetricDelta {
 }
 
 function calcDelta(current?: number, previous?: number): MetricDelta {
-  const cur = typeof current === 'number' ? current : null;
-  const prev = typeof previous === 'number' ? previous : null;
+  const cur = typeof current === 'number' && Number.isFinite(current) ? current : null;
+  const prev = typeof previous === 'number' && Number.isFinite(previous) ? previous : null;
 
   if (cur === null || prev === null) {
     return { current: cur, previous: prev, delta: null, percent: null, direction: 'unavailable' };
@@ -505,6 +505,28 @@ router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
     }
     if (parsed.recordDate) record.recordDate = new Date(parsed.recordDate);
 
+    const previous = await findPreviousRecord(
+      record.clientId.toString(),
+      record.reportingMonth,
+      record.reportingYear
+    );
+
+    if (
+      parsed.netFollowerGrowth === undefined &&
+      (parsed.followers !== undefined ||
+        parsed.followersGained !== undefined ||
+        parsed.followersLost !== undefined)
+    ) {
+      if (typeof record.followers === 'number' && typeof previous?.followers === 'number') {
+        record.netFollowerGrowth = record.followers - previous.followers;
+      } else if (
+        typeof record.followersGained === 'number' &&
+        typeof record.followersLost === 'number'
+      ) {
+        record.netFollowerGrowth = record.followersGained - record.followersLost;
+      }
+    }
+
     record.updatedBy = new mongoose.Types.ObjectId(req.user!.id);
     record.editHistory.push({
       editedBy: new mongoose.Types.ObjectId(req.user!.id),
@@ -528,11 +550,6 @@ router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       },
     });
 
-    const previous = await findPreviousRecord(
-      record.clientId.toString(),
-      record.reportingMonth,
-      record.reportingYear
-    );
     const comparison = computeRecordComparison(record, previous);
 
     res.json({ record, comparison });

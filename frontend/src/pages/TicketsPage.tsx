@@ -395,7 +395,7 @@ export function TicketsPage() {
                     : 'Write your reply...'
                 }
               />
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 {isStaffOrAdmin ? (
                   <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
                     <input
