@@ -52,6 +52,15 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
     refetchInterval: 30000,
   });
 
+  const { data: ticketUnreadData } = useQuery({
+    queryKey: ['tickets-unread-count'],
+    queryFn: async () => {
+      const res = await api.get('/tickets/unread-count');
+      return res.data as { unreadCount: number };
+    },
+    refetchInterval: 30000,
+  });
+
   const markAllRead = useMutation({
     mutationFn: () => api.post('/notifications/read-all'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
@@ -107,6 +116,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
   };
 
   const unreadCount = notifData?.unreadCount || 0;
+  const unreadTicketCount = ticketUnreadData?.unreadCount || 0;
 
   return (
     <div className="min-h-screen flex bg-[#F9F9FB]">
@@ -160,20 +170,40 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
                 item.to !== '/client' &&
                 location.pathname.startsWith(item.to));
 
+            const isTicketNav =
+              item.to === '/admin/tickets' ||
+              item.to === '/staff/tickets' ||
+              item.to === '/client/tickets';
+            const showTicketDot = isTicketNav && unreadTicketCount > 0;
+
             return (
               <Link
                 key={item.to}
                 to={item.to}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  'flex items-center gap-3 rounded-full px-3.5 py-2.5 text-sm font-medium transition-all duration-150',
+                  'relative flex items-center gap-3 rounded-full px-3.5 py-2.5 text-sm font-medium transition-all duration-150',
                   active
                     ? 'bg-zinc-900 text-white shadow-sm'
                     : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
                 )}
               >
-                <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-white' : 'text-zinc-500')} />
-                {!collapsed && <span className="truncate">{item.label}</span>}
+                <div className="relative shrink-0">
+                  <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-white' : 'text-zinc-500')} />
+                  {collapsed && showTicketDot && (
+                    <span
+                      className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white"
+                      aria-label="Unread tickets"
+                    />
+                  )}
+                </div>
+                {!collapsed && <span className="truncate flex-1">{item.label}</span>}
+                {!collapsed && showTicketDot && (
+                  <span
+                    className="h-2 w-2 rounded-full bg-rose-600 shrink-0"
+                    aria-label="Unread tickets"
+                  />
+                )}
               </Link>
             );
           })}

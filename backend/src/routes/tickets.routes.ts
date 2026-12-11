@@ -23,23 +23,57 @@ async function generateTicketNumber(): Promise<string> {
   return candidate;
 }
 
+async function buildTicketScopeQuery(user: {
+  id: string;
+  role: string;
+  clientId?: string;
+}): Promise<{ empty: boolean; query: Record<string, unknown> }> {
+  const query: Record<string, unknown> = {};
+  if (user.role === 'CLIENT') {
+    if (!user.clientId) {
+      return { empty: true, query };
+    }
+    query.clientId = new mongoose.Types.ObjectId(user.clientId);
+  } else if (user.role === 'STAFF') {
+    const assignedClients = await Client.find({ assignedStaff: user.id }).select('_id');
+    query.$or = [
+      { clientId: { $in: assignedClients.map((c) => c._id) } },
+      { assignedStaff: new mongoose.Types.ObjectId(user.id) },
+    ];
+  }
+  return { empty: false, query };
+}
+
+// Get unread ticket count for current user
+router.get('/unread-count', async (req, res, next) => {
+  try {
+    const scope = await buildTicketScopeQuery(req.user!);
+    if (scope.empty) {
+      res.json({ unreadCount: 0 });
+      return;
+    }
+
+    const unreadCount = await Ticket.countDocuments({
+      ...scope.query,
+      readBy: { $ne: new mongoose.Types.ObjectId(req.user!.id) },
+    });
+
+    res.json({ unreadCount });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // List tickets (Admin: all, Staff: assigned clients, Client: own)
 router.get('/', async (req, res, next) => {
   try {
-    const query: Record<string, unknown> = {};
-    if (req.user!.role === 'CLIENT') {
-      if (!req.user!.clientId) {
-        res.json({ tickets: [] });
-        return;
-      }
-      query.clientId = new mongoose.Types.ObjectId(req.user!.clientId);
-    } else if (req.user!.role === 'STAFF') {
-      const assignedClients = await Client.find({ assignedStaff: req.user!.id }).select('_id');
-      query.$or = [
-        { clientId: { $in: assignedClients.map((c) => c._id) } },
-        { assignedStaff: new mongoose.Types.ObjectId(req.user!.id) },
-      ];
+    const scope = await buildTicketScopeQuery(req.user!);
+    if (scope.empty) {
+      res.json({ tickets: [], unreadCount: 0 });
+      return;
     }
+
+    const query: Record<string, unknown> = { ...scope.query };
 
     if (req.query.status) query.status = req.query.status;
     if (req.query.clientId && req.user!.role !== 'CLIENT') {
@@ -52,7 +86,16 @@ router.get('/', async (req, res, next) => {
       .populate('createdBy', 'name email role')
       .sort({ createdAt: -1 });
 
-    res.json({ tickets });
+    const userId = req.user!.id;
+    const serialized = tickets.map((t) => {
+      const obj = t.toObject();
+      const isUnread = !(t.readBy || []).some((id) => id.toString() === userId);
+      return { ...obj, isUnread };
+    });
+
+    const unreadCount = serialized.filter((t) => t.isUnread).length;
+
+    res.json({ tickets: serialized, unreadCount });
   } catch (err) {
     next(err);
   }
@@ -112,6 +155,7 @@ router.post('/', async (req, res, next) => {
       priority: data.priority,
       status: 'OPEN',
       attachmentUrl: data.attachmentUrl,
+      readBy: [new mongoose.Types.ObjectId(req.user!.id)],
     });
 
     await TicketMessage.create({
@@ -188,6 +232,12 @@ router.get('/:id', async (req, res, next) => {
       .populate('senderId', 'name email role')
       .sort({ createdAt: 1 });
 
+    // Mark ticket as read for the viewing user
+    await Ticket.updateOne(
+      { _id: ticket._id },
+      { $addToSet: { readBy: new mongoose.Types.ObjectId(req.user!.id) } }
+    );
+
     res.json({ ticket, messages });
   } catch (err) {
     next(err);
@@ -227,6 +277,20 @@ router.post('/:id/messages', async (req, res, next) => {
       isInternalNote,
       attachmentUrl: data.attachmentUrl,
     });
+
+    if (isInternalNote) {
+      // Preserve client's read state so internal notes don't trigger unread dot for client
+      const clientForRead = await Client.findById(ticket.clientId).select('userId');
+      const clientUserId = clientForRead?.userId?.toString();
+      const preservedClientRead =
+        clientUserId && (ticket.readBy || []).some((id) => id.toString() === clientUserId)
+          ? [new mongoose.Types.ObjectId(clientUserId)]
+          : [];
+      ticket.readBy = [new mongoose.Types.ObjectId(req.user!.id), ...preservedClientRead];
+    } else {
+      ticket.readBy = [new mongoose.Types.ObjectId(req.user!.id)];
+    }
+    await ticket.save();
 
     if (!isInternalNote) {
       const client = await Client.findById(ticket.clientId);

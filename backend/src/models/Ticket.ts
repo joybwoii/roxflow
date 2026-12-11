@@ -23,6 +23,7 @@ export interface ITicket extends Document {
   status: TicketStatus;
   attachmentUrl?: string;
   resolvedAt?: Date;
+  readBy: mongoose.Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -60,6 +61,7 @@ const TicketSchema = new Schema<ITicket>(
     },
     attachmentUrl: { type: String, trim: true },
     resolvedAt: { type: Date },
+    readBy: [{ type: Schema.Types.ObjectId, ref: 'User' }],
   },
   { timestamps: true }
 );

@@ -166,6 +166,7 @@ export interface TicketRecord {
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_FOR_CLIENT' | 'RESOLVED' | 'CLOSED';
   attachmentUrl?: string;
+  isUnread?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -177,6 +178,7 @@ export interface TicketMessageRecord {
   message: string;
   isInternalNote: boolean;
   attachmentUrl?: string;
+  isUnread?: boolean;
   createdAt: string;
 }
 

@@ -44,11 +44,15 @@ export function TicketsPage() {
   const { data: ticketDetail } = useQuery({
     queryKey: ['ticket-detail', activeTicketId],
     enabled: Boolean(activeTicketId),
-    queryFn: async () =>
-      (await api.get(`/tickets/${activeTicketId}`)).data as {
+    queryFn: async () => {
+      const data = (await api.get(`/tickets/${activeTicketId}`)).data as {
         ticket: TicketRecord;
         messages: TicketMessageRecord[];
-      },
+      };
+      queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['tickets-unread-count'] });
+      return data;
+    },
   });
 
   const createTicketMutation = useMutation({
@@ -56,6 +60,7 @@ export function TicketsPage() {
     onSuccess: (res) => {
       toast.success(`Ticket ${res.data.ticket.ticketNumber} created`);
       queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['tickets-unread-count'] });
       queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
       queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
       setRaiseOpen(false);
@@ -83,6 +88,8 @@ export function TicketsPage() {
       setReplyText('');
       setIsInternalNote(false);
       queryClient.invalidateQueries({ queryKey: ['ticket-detail', activeTicketId] });
+      queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['tickets-unread-count'] });
     },
   });
 
@@ -92,9 +99,12 @@ export function TicketsPage() {
     onSuccess: () => {
       toast.success('Ticket updated');
       queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['tickets-unread-count'] });
       queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
       queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
       queryClient.invalidateQueries({ queryKey: ['ticket-detail', activeTicketId] });
+      queryClient.invalidateQueries({ queryKey: ['tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['tickets-unread-count'] });
     },
   });
 
@@ -183,16 +193,29 @@ export function TicketsPage() {
                   <tr
                     key={t._id}
                     onClick={() => setActiveTicketId(t._id)}
-                    className="hover:bg-slate-50 cursor-pointer"
+                    className={`hover:bg-slate-50 cursor-pointer ${t.isUnread ? 'bg-rose-50/40' : ''}`}
                   >
-                    <td className="px-6 py-4 font-semibold text-blue-600">{t.ticketNumber}</td>
+                    <td className="px-6 py-4 font-semibold text-blue-600">
+                      <span className="inline-flex items-center gap-2">
+                        {t.isUnread && (
+                          <span
+                            className="h-2 w-2 rounded-full bg-rose-600 shrink-0"
+                            title="Unread ticket"
+                            aria-label="Unread"
+                          />
+                        )}
+                        {t.ticketNumber}
+                      </span>
+                    </td>
                     {!isClient && (
                       <td className="px-6 py-4 text-slate-900 font-medium">
                         {t.clientId?.businessName}
                       </td>
                     )}
                     <td className="px-6 py-4">
-                      <div className="font-medium text-slate-900">{t.subject}</div>
+                      <div className={t.isUnread ? 'font-semibold text-slate-900' : 'font-medium text-slate-900'}>
+                        {t.subject}
+                      </div>
                       <div className="text-xs text-slate-500">{t.category.replace(/_/g, ' ')}</div>
                     </td>
                     <td className="px-6 py-4">
