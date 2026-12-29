@@ -117,8 +117,8 @@ export function ContentTrackerPage() {
             <div className="text-xl font-bold text-amber-600 mt-1">{metrics.pendingCount}</div>
           </Card>
           <Card className="p-4">
-            <div className="text-xs text-slate-500">Completion</div>
-            <div className="text-xl font-bold text-blue-600 mt-1">
+            <div className="text-xs text-zinc-500">Completion</div>
+            <div className="text-xl font-bold text-rose-600 mt-1 tabular-nums">
               {metrics.completionPercentage}%
             </div>
           </Card>
@@ -169,7 +169,7 @@ export function ContentTrackerPage() {
                           href={item.publishedUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-medium text-blue-600 hover:underline"
+                          className="text-xs font-medium text-rose-600 hover:underline"
                         >
                           View Link ↗
                         </a>

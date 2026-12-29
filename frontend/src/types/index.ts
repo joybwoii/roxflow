@@ -182,6 +182,15 @@ export interface TicketMessageRecord {
   createdAt: string;
 }
 
+export interface InvoicePaymentRecord {
+  paymentId: string;
+  amount: number;
+  paidAt: string;
+  method: 'BANK_TRANSFER' | 'UPI' | 'CARD' | 'CASH' | 'OTHER';
+  reference?: string;
+  notes?: string;
+}
+
 export interface InvoiceRecord {
   _id: string;
   clientId: { _id: string; businessName: string; clientCode: string };
@@ -190,7 +199,13 @@ export interface InvoiceRecord {
   billingYear: number;
   invoiceDate: string;
   dueDate: string;
+  taxableAmount?: number;
+  gstRate?: number;
+  gstAmount?: number;
   amount: number;
+  paidAmount?: number;
+  outstandingBalance?: number;
+  payments?: InvoicePaymentRecord[];
   paymentStatus: 'PAID' | 'PENDING' | 'OVERDUE' | 'PARTIALLY_PAID';
   pdfUrl?: string;
   notes?: string;

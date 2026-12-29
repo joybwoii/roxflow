@@ -30,11 +30,15 @@ export function createApp() {
         if (
           origin === env.frontendUrl ||
           origin.endsWith('.vercel.app') ||
-          origin.startsWith('http://localhost:')
+          origin.startsWith('http://localhost:') ||
+          origin.startsWith('http://127.0.0.1:')
         ) {
           return callback(null, true);
         }
-        return callback(null, true);
+        if (!env.isProd) {
+          return callback(null, true);
+        }
+        return callback(new Error('Origin not allowed by CORS'));
       },
       credentials: true,
     })

@@ -344,10 +344,92 @@ router.patch('/items/:itemId/status', requireRole('ADMIN', 'STAFF'), async (req,
     const metrics = await calculateClientMonthlyMetrics(
       item.clientId.toString(),
       item.month,
-      item.year
+      item.year,
+      req.user!.role
     );
 
     res.json({ item, metrics });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Duplicate content item (ADMIN & STAFF)
+router.post('/items/:itemId/duplicate', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+  try {
+    const source = await ContentItem.findById(req.params.itemId);
+    if (!source) {
+      res.status(404).json({ message: 'Content item not found' });
+      return;
+    }
+
+    const access = await assertClientAccess(req.user!, source.clientId.toString());
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const targetDate = req.body?.publishingDate
+      ? extractMonthYear(req.body.publishingDate)
+      : { date: source.publishingDate, month: source.month, year: source.year };
+
+    let calendar = await ContentCalendar.findOne({
+      clientId: source.clientId,
+      month: targetDate.month,
+      year: targetDate.year,
+    });
+    if (!calendar) {
+      calendar = await ContentCalendar.create({
+        clientId: source.clientId,
+        month: targetDate.month,
+        year: targetDate.year,
+        title: `Content Calendar ${targetDate.month}/${targetDate.year}`,
+        status: 'PUBLISHED',
+        createdBy: new mongoose.Types.ObjectId(req.user!.id),
+      });
+    }
+
+    const contentCode = await generateContentCode();
+    const duplicated = await ContentItem.create({
+      contentCode,
+      calendarId: calendar._id,
+      clientId: source.clientId,
+      month: targetDate.month,
+      year: targetDate.year,
+      title: `${source.title} (Copy)`,
+      description: source.description,
+      contentType: source.contentType,
+      publishingDate: targetDate.date,
+      publishingTime: source.publishingTime,
+      caption: source.caption,
+      hashtags: source.hashtags,
+      creativeDirection: source.creativeDirection,
+      referenceImageUrl: source.referenceImageUrl,
+      finalCreativeUrl: source.finalCreativeUrl,
+      assignedStaff: source.assignedStaff,
+      productionStatus: 'PLANNED',
+      publishingStatus: 'NOT_POSTED',
+      notes: source.notes,
+      createdBy: new mongoose.Types.ObjectId(req.user!.id),
+    });
+
+    await logActivity({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      clientId: source.clientId.toString(),
+      action: 'DUPLICATE_CONTENT_ITEM',
+      entityType: 'ContentItem',
+      entityId: duplicated._id.toString(),
+      details: { sourceId: source._id.toString(), title: duplicated.title, contentCode },
+    });
+
+    const metrics = await calculateClientMonthlyMetrics(
+      source.clientId.toString(),
+      targetDate.month,
+      targetDate.year,
+      req.user!.role
+    );
+    res.status(201).json({ item: duplicated, metrics });
   } catch (err) {
     next(err);
   }
@@ -372,7 +454,8 @@ router.delete('/items/:itemId', requireRole('ADMIN', 'STAFF'), async (req, res, 
     const metrics = await calculateClientMonthlyMetrics(
       item.clientId.toString(),
       item.month,
-      item.year
+      item.year,
+      req.user!.role
     );
 
     res.json({ message: 'Content item deleted', metrics });
@@ -401,13 +484,13 @@ router.post('/special-days', requireRole('ADMIN', 'STAFF'), async (req, res, nex
       return;
     }
 
-    const d = new Date(data.date);
+    const { date: d, month: sdMonth, year: sdYear } = extractMonthYear(data.date);
     const specialDay = await SpecialDay.create({
       clientId: new mongoose.Types.ObjectId(data.clientId),
       title: data.title,
       date: d,
-      month: d.getMonth() + 1,
-      year: d.getFullYear(),
+      month: sdMonth,
+      year: sdYear,
       category: data.category,
       description: data.description,
       createdBy: new mongoose.Types.ObjectId(req.user!.id),

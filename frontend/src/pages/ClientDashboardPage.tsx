@@ -13,7 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { formatCurrency, formatDate, getMonthName, MONTHS } from '../lib/utils';
-import { Badge, Button, Card, Select } from '../components/ui';
+import { Badge, Button, Card, ProgressBar, Select, Skeleton } from '../components/ui';
 import { ClientMonthlyMetrics, ContentItem } from '../types';
 
 export function ClientDashboardPage() {
@@ -110,43 +110,46 @@ export function ClientDashboardPage() {
 
       {/* Top Monthly Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+        <Card className="p-5 hover:shadow-md">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
             <span>Total Deliverables</span>
-            <Calendar className="h-4 w-4 text-slate-400" />
+            <Calendar className="h-4 w-4 text-zinc-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">
-            {metricsLoading ? '—' : metricsData?.totalDeliverables ?? 0}
+          <div className="mt-2 text-2xl font-bold text-zinc-900 tabular-nums">
+            {metricsLoading ? <Skeleton className="h-7 w-14" /> : metricsData?.totalDeliverables ?? 0}
           </div>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+        <Card className="p-5 hover:shadow-md">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
             <span>Posted Content</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-emerald-600">
-            {metricsLoading ? '—' : metricsData?.postedCount ?? 0}
+          <div className="mt-2 text-2xl font-bold text-emerald-600 tabular-nums">
+            {metricsLoading ? <Skeleton className="h-7 w-14" /> : metricsData?.postedCount ?? 0}
           </div>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+        <Card className="p-5 hover:shadow-md">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
             <span>Pending Content</span>
             <Clock className="h-4 w-4 text-amber-500" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-amber-600">
-            {metricsLoading ? '—' : metricsData?.pendingCount ?? 0}
+          <div className="mt-2 text-2xl font-bold text-amber-600 tabular-nums">
+            {metricsLoading ? <Skeleton className="h-7 w-14" /> : metricsData?.pendingCount ?? 0}
           </div>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+        <Card className="p-5 hover:shadow-md">
+          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
             <span>Monthly Completion</span>
-            <Percent className="h-4 w-4 text-blue-500" />
+            <Percent className="h-4 w-4 text-rose-500" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-blue-600">
-            {metricsLoading ? '—' : `${metricsData?.completionPercentage ?? 0}%`}
+          <div className="mt-2 text-2xl font-bold text-rose-600 tabular-nums">
+            {metricsLoading ? <Skeleton className="h-7 w-14" /> : `${metricsData?.completionPercentage ?? 0}%`}
+          </div>
+          <div className="mt-2.5">
+            <ProgressBar value={metricsData?.completionPercentage ?? 0} />
           </div>
         </Card>
       </div>

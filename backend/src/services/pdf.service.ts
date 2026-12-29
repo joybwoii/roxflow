@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { IClient } from '../models/Client';
 import { IContentItem } from '../models/ContentItem';
+import { IInvoice } from '../models/Invoice';
 import { IPerformanceReport } from '../models/PerformanceReport';
 import { ISpecialDay } from '../models/SpecialDay';
 
@@ -20,7 +21,8 @@ const MONTH_NAMES = [
 ];
 
 function drawHeader(doc: PDFKit.PDFDocument, title: string, subtitle: string): void {
-  doc.rect(0, 0, doc.page.width, 86).fill('#0F172A');
+  doc.rect(0, 0, doc.page.width, 86).fill('#111111');
+  doc.rect(0, 82, doc.page.width, 4).fill('#E11D48');
 
   doc
     .fillColor('#FFFFFF')
@@ -51,16 +53,29 @@ function drawHeader(doc: PDFKit.PDFDocument, title: string, subtitle: string): v
 }
 
 function drawFooter(doc: PDFKit.PDFDocument): void {
-  const bottom = doc.page.height - 34;
+  const savedBottomMargin = doc.page.margins.bottom;
+  const savedY = doc.y;
+  doc.page.margins.bottom = 0;
   doc
+    .font('Helvetica')
     .fontSize(8)
     .fillColor('#64748B')
     .text(
       'Confidential — Prepared by Userox Innovations via Userox flow',
       40,
-      bottom,
-      { align: 'center', width: doc.page.width - 80 }
+      doc.page.height - 28,
+      { align: 'center', width: doc.page.width - 80, lineBreak: false }
     );
+  doc.page.margins.bottom = savedBottomMargin;
+  doc.y = savedY;
+}
+
+function truncateText(text: string, maxLen = 220): string {
+  const cleaned = text.replace(/\r\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  const sliced = cleaned.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  return `${(lastSpace > maxLen * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}...`;
 }
 
 export async function generateCalendarPdf(params: {
@@ -88,27 +103,37 @@ export async function generateCalendarPdf(params: {
     const target = totalDeliverables ?? client.monthlyDeliverableTarget;
     const pendingCount = Math.max(0, target - postedCount);
 
+    const summaryTextWidth = doc.page.width - 108;
+    const clientLine = `Client: ${client.businessName} (${client.clientCode})`;
+    const packageLine = `Package: ${client.monthlyPackageName}   |   Target: ${target}   |   Planned: ${items.length}   |   Posted: ${postedCount}   |   Pending: ${pendingCount}`;
+    doc.font('Helvetica-Bold').fontSize(10);
+    const clientLineH = doc.heightOfString(clientLine, { width: summaryTextWidth });
+    doc.font('Helvetica').fontSize(9);
+    const packageLineH = doc.heightOfString(packageLine, { width: summaryTextWidth });
+    const summaryBoxHeight = 12 + clientLineH + 6 + packageLineH + 12;
+
+    const summaryStartY = doc.y;
     doc
-      .roundedRect(40, doc.y, doc.page.width - 80, 54, 6)
+      .roundedRect(40, summaryStartY, doc.page.width - 80, summaryBoxHeight, 6)
       .fillAndStroke('#F8FAFC', '#E2E8F0');
 
-    const boxY = doc.y + 12;
     doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10);
-    doc.text(`Client: ${client.businessName} (${client.clientCode})`, 54, boxY);
+    doc.text(clientLine, 54, summaryStartY + 12, { width: summaryTextWidth });
     doc.font('Helvetica').fontSize(9).fillColor('#475569');
-    doc.text(
-      `Package: ${client.monthlyPackageName}   |   Target: ${target}   |   Planned: ${items.length}   |   Posted: ${postedCount}   |   Pending: ${pendingCount}`,
-      54,
-      boxY + 18
-    );
+    doc.text(packageLine, 54, summaryStartY + 12 + clientLineH + 6, { width: summaryTextWidth });
 
-    doc.y = boxY + 52;
+    doc.y = summaryStartY + summaryBoxHeight + 16;
 
     // Special days section
     if (specialDays.length > 0) {
       doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(12).text('Special Days & Key Dates', 40);
       doc.moveDown(0.3);
       for (const sd of specialDays) {
+        if (doc.y > doc.page.height - 90) {
+          drawFooter(doc);
+          doc.addPage();
+          drawHeader(doc, 'MONTHLY CONTENT CALENDAR', `${client.businessName} • ${monthLabel}`);
+        }
         const dStr = new Date(sd.date).toLocaleDateString('en-GB', {
           day: '2-digit',
           month: 'short',
@@ -117,16 +142,25 @@ export async function generateCalendarPdf(params: {
         doc
           .font('Helvetica-Bold')
           .fontSize(9)
-          .fillColor('#3B82F6')
-          .text(`• ${dStr} — ${sd.title} (${sd.category})`, 48);
+          .fillColor('#E11D48')
+          .text(`• ${dStr} — ${sd.title} (${sd.category})`, 48, undefined, { width: doc.page.width - 96 });
         if (sd.description) {
-          doc.font('Helvetica').fontSize(8.5).fillColor('#475569').text(`  ${sd.description}`, 54);
+          doc
+            .font('Helvetica')
+            .fontSize(8.5)
+            .fillColor('#475569')
+            .text(`  ${sd.description}`, 54, undefined, { width: doc.page.width - 102 });
         }
       }
       doc.moveDown(0.8);
     }
 
     // Content entries
+    if (doc.y > doc.page.height - 120) {
+      drawFooter(doc);
+      doc.addPage();
+      drawHeader(doc, 'MONTHLY CONTENT CALENDAR', `${client.businessName} • ${monthLabel}`);
+    }
     doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(12).text('Scheduled Content Entries', 40);
     doc.moveDown(0.4);
 
@@ -137,30 +171,59 @@ export async function generateCalendarPdf(params: {
         (a, b) => new Date(a.publishingDate).getTime() - new Date(b.publishingDate).getTime()
       );
 
-      for (const item of sorted) {
-        if (doc.y > doc.page.height - 130) {
-          drawFooter(doc);
-          doc.addPage();
-          drawHeader(doc, 'MONTHLY CONTENT CALENDAR', `${client.businessName} • ${monthLabel}`);
-        }
+      const cardWidth = doc.page.width - 80;
+      const padX = 12;
+      const padTop = 10;
+      const padBottom = 10;
+      const innerWidth = cardWidth - padX * 2;
+      const badgeWidth = 130;
+      const titleWidth = innerWidth - badgeWidth - 10;
 
-        const startY = doc.y;
+      for (const item of sorted) {
         const dateStr = new Date(item.publishingDate).toLocaleDateString('en-GB', {
           day: '2-digit',
           month: 'short',
           year: 'numeric',
         });
 
+        const titleText = `${dateStr}${item.publishingTime ? ` • ${item.publishingTime}` : ''}  —  ${item.title}`;
+        const badgeText = `${item.contentType} | ${item.publishingStatus.replace('_', ' ')}`;
+        const briefText = item.description ? `Brief: ${truncateText(item.description, 220)}` : '';
+        const captionText = item.caption ? `Caption: ${truncateText(item.caption, 220)}` : '';
+
+        doc.font('Helvetica-Bold').fontSize(10);
+        const titleHeight = doc.heightOfString(titleText, { width: titleWidth });
+        doc.font('Helvetica-Bold').fontSize(8.5);
+        const badgeHeight = doc.heightOfString(badgeText, { width: badgeWidth });
+        const headerRowHeight = Math.max(titleHeight, badgeHeight);
+
+        doc.font('Helvetica').fontSize(8.5);
+        const briefHeight = briefText ? doc.heightOfString(briefText, { width: innerWidth, lineGap: 2 }) : 0;
+        const captionHeight = captionText ? doc.heightOfString(captionText, { width: innerWidth, lineGap: 2 }) : 0;
+
+        let contentHeight = headerRowHeight;
+        if (briefText) contentHeight += 6 + briefHeight;
+        if (captionText) contentHeight += (briefText ? 4 : 6) + captionHeight;
+        const cardHeight = Math.max(44, padTop + contentHeight + padBottom);
+
+        if (doc.y + cardHeight > doc.page.height - 48) {
+          drawFooter(doc);
+          doc.addPage();
+          drawHeader(doc, 'MONTHLY CONTENT CALENDAR', `${client.businessName} • ${monthLabel}`);
+        }
+
+        const startY = doc.y;
+
         doc
-          .roundedRect(40, startY, doc.page.width - 80, 68, 5)
+          .roundedRect(40, startY, cardWidth, cardHeight, 5)
           .fillAndStroke('#FFFFFF', '#E2E8F0');
 
         doc
           .fillColor('#0F172A')
           .font('Helvetica-Bold')
           .fontSize(10)
-          .text(`${dateStr}${item.publishingTime ? ` • ${item.publishingTime}` : ''}  —  ${item.title}`, 52, startY + 10, {
-            width: doc.page.width - 190,
+          .text(titleText, 40 + padX, startY + padTop, {
+            width: titleWidth,
           });
 
         const statusColor = item.publishingStatus === 'POSTED' ? '#16A34A' : '#D97706';
@@ -168,24 +231,30 @@ export async function generateCalendarPdf(params: {
           .fillColor(statusColor)
           .font('Helvetica-Bold')
           .fontSize(8.5)
-          .text(`${item.contentType} | ${item.publishingStatus.replace('_', ' ')}`, doc.page.width - 170, startY + 11, {
-            width: 118,
+          .text(badgeText, doc.page.width - 40 - padX - badgeWidth, startY + padTop + 1, {
+            width: badgeWidth,
             align: 'right',
           });
 
+        let curY = startY + padTop + headerRowHeight;
         doc.fillColor('#475569').font('Helvetica').fontSize(8.5);
-        if (item.description) {
-          doc.text(`Brief: ${item.description.slice(0, 140)}`, 52, startY + 28, {
-            width: doc.page.width - 104,
+        if (briefText) {
+          curY += 6;
+          doc.text(briefText, 40 + padX, curY, {
+            width: innerWidth,
+            lineGap: 2,
           });
+          curY += briefHeight;
         }
-        if (item.caption) {
-          doc.text(`Caption: ${item.caption.slice(0, 140)}`, 52, startY + 44, {
-            width: doc.page.width - 104,
+        if (captionText) {
+          curY += briefText ? 4 : 6;
+          doc.text(captionText, 40 + padX, curY, {
+            width: innerWidth,
+            lineGap: 2,
           });
         }
 
-        doc.y = startY + 76;
+        doc.y = startY + cardHeight + 8;
       }
     }
 
@@ -214,7 +283,7 @@ export async function generatePerformanceReportPdf(params: {
     doc
       .font('Helvetica-Bold')
       .fontSize(9)
-      .fillColor('#3B82F6')
+      .fillColor('#E11D48')
       .text(
         `Client Code: ${client.clientCode}   |   Package: ${client.monthlyPackageName}   |   Data Source: ${
           report.dataSource === 'MANUAL' ? 'Manually Verified Agency Metrics' : 'Imported Analytics'
@@ -319,6 +388,92 @@ export async function generatePerformanceReportPdf(params: {
         width: doc.page.width - 80,
       });
       doc.moveDown(0.5);
+    }
+
+    drawFooter(doc);
+    doc.end();
+  });
+}
+
+export async function generateInvoicePdf(params: {
+  client: IClient;
+  invoice: IInvoice;
+}): Promise<Buffer> {
+  const { client, invoice } = params;
+  const monthLabel = `${MONTH_NAMES[invoice.billingMonth - 1] || invoice.billingMonth} ${invoice.billingYear}`;
+  const fmt = (val: number) => `INR ${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    drawHeader(doc, 'TAX INVOICE & STATEMENT', `${invoice.invoiceNumber} • ${monthLabel}`);
+
+    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(11).text('Billed To:', 40);
+    doc.font('Helvetica').fontSize(10).fillColor('#334155');
+    doc.text(`${client.businessName} (${client.clientCode})`, 40);
+    doc.text(`Attn: ${client.contactPerson}  |  ${client.email}`, 40);
+    doc.moveDown(0.8);
+
+    const invDate = new Date(invoice.invoiceDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dueDate = new Date(invoice.dueDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+    doc.roundedRect(40, doc.y, doc.page.width - 80, 56, 6).fillAndStroke('#F9F9FB', '#E4E4E7');
+    const infoY = doc.y + 12;
+    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(9.5);
+    doc.text(`Invoice Date: ${invDate}   |   Due Date: ${dueDate}   |   Status: ${invoice.paymentStatus.replace(/_/g, ' ')}`, 54, infoY);
+    doc.font('Helvetica').fontSize(9).fillColor('#52525B');
+    doc.text(`Billing Period: ${monthLabel}   |   Package: ${client.monthlyPackageName}`, 54, infoY + 18);
+    doc.y = infoY + 54;
+
+    // Financial Breakdown
+    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(11.5).text('Financial Summary', 40);
+    doc.moveDown(0.4);
+
+    const taxable = invoice.taxableAmount || invoice.amount;
+    const gstRate = invoice.gstRate || 0;
+    const gstAmt = invoice.gstAmount || 0;
+    const total = invoice.amount || 0;
+    const paid = invoice.paidAmount || 0;
+    const outstanding = invoice.outstandingBalance ?? Math.max(0, total - paid);
+
+    const rows = [
+      { label: 'Taxable Value', value: fmt(taxable) },
+      { label: `GST (${gstRate}%)`, value: fmt(gstAmt) },
+      { label: 'Invoice Total', value: fmt(total), bold: true },
+      { label: 'Payments Received', value: fmt(paid) },
+      { label: 'Outstanding Balance', value: fmt(outstanding), bold: true, accent: outstanding > 0 },
+    ];
+
+    for (const r of rows) {
+      const y = doc.y;
+      doc.font(r.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor(r.accent ? '#E11D48' : '#111111');
+      doc.text(r.label, 48, y);
+      doc.text(r.value, 40, y, { align: 'right', width: doc.page.width - 88 });
+      doc.moveDown(0.5);
+    }
+
+    if (invoice.payments && invoice.payments.length > 0) {
+      doc.moveDown(0.6);
+      doc.fillColor('#111111').font('Helvetica-Bold').fontSize(11.5).text('Payment History', 40);
+      doc.moveDown(0.3);
+      for (const p of invoice.payments) {
+        const pDate = new Date(p.paidAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        doc.font('Helvetica').fontSize(9).fillColor('#3F3F46');
+        doc.text(
+          `• ${pDate}  —  ${fmt(p.amount)} via ${p.method.replace(/_/g, ' ')}${p.reference ? ` (Ref: ${p.reference})` : ''}`,
+          48
+        );
+      }
+    }
+
+    if (invoice.notes) {
+      doc.moveDown(0.8);
+      doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10).text('Notes', 40);
+      doc.font('Helvetica').fontSize(9).fillColor('#52525B').text(invoice.notes, 40, undefined, { width: doc.page.width - 80 });
     }
 
     drawFooter(doc);

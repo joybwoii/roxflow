@@ -792,4 +792,122 @@ describe('ROXFLOW End-to-End Acceptance Suite (TEST 1 – TEST 18)', () => {
     expect(janCal.body.items.length).toBe(0);
     expect(febCal.body.items.length).toBe(1);
   });
+
+  it('CALENDAR DUPLICATION, SPECIAL DAY UTC BOUNDARY & STAFF METRICS ISOLATION', async () => {
+    const createRes = await request(app)
+      .post('/api/calendars/items')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        month: 4,
+        year: 2026,
+        title: 'Spring Launch Carousel',
+        contentType: 'CAROUSEL',
+        publishingDate: '2026-04-10',
+      });
+    expect(createRes.status).toBe(201);
+    const sourceId = createRes.body.item._id;
+
+    // Duplicate item
+    const dupRes = await request(app)
+      .post(`/api/calendars/items/${sourceId}/duplicate`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ publishingDate: '2026-04-18' });
+    expect(dupRes.status).toBe(201);
+    expect(dupRes.body.item.title).toBe('Spring Launch Carousel (Copy)');
+    expect(dupRes.body.item.publishingStatus).toBe('NOT_POSTED');
+    expect(dupRes.body.item.contentCode).not.toBe(createRes.body.item.contentCode);
+
+    // Staff marking posted does NOT leak invoice financials
+    const statusRes = await request(app)
+      .patch(`/api/calendars/items/${dupRes.body.item._id}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ publishingStatus: 'POSTED', publishedUrl: 'https://instagram.com/p/test' });
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.metrics.invoiceAmount).toBeUndefined();
+    expect(statusRes.body.metrics.invoicePaymentStatus).toBeUndefined();
+
+    // Special day UTC boundary (April 1st midnight UTC stays in month 4)
+    const sdRes = await request(app)
+      .post('/api/calendars/special-days')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({
+        clientId: clientAId,
+        title: 'April Campaign Kickoff',
+        date: '2026-04-01T00:00:00.000Z',
+        category: 'CAMPAIGN',
+      });
+    expect(sdRes.status).toBe(201);
+    expect(sdRes.body.specialDay.month).toBe(4);
+    expect(sdRes.body.specialDay.year).toBe(2026);
+  });
+
+  it('INVOICE GST, PARTIAL PAYMENTS, DUPLICATE PREVENTION & BRANDED PDF', async () => {
+    const createInv = await request(app)
+      .post('/api/invoices')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        clientId: clientAId,
+        invoiceNumber: 'INV-GST-2026-01',
+        billingMonth: 12,
+        billingYear: 2026,
+        invoiceDate: '2026-12-01',
+        dueDate: '2026-12-10',
+        taxableAmount: 10000,
+        gstRate: 18,
+      });
+    expect(createInv.status).toBe(201);
+    const inv = createInv.body.invoice;
+    expect(inv.taxableAmount).toBe(10000);
+    expect(inv.gstAmount).toBe(1800);
+    expect(inv.amount).toBe(11800);
+    expect(inv.outstandingBalance).toBe(11800);
+    expect(inv.paymentStatus).toBe('PENDING');
+
+    // Partial payment
+    const pay1 = await request(app)
+      .post(`/api/invoices/${inv._id}/payments`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ amount: 5000, method: 'UPI', reference: 'UTR-1001' });
+    expect(pay1.status).toBe(201);
+    expect(pay1.body.invoice.paidAmount).toBe(5000);
+    expect(pay1.body.invoice.outstandingBalance).toBe(6800);
+    expect(pay1.body.invoice.paymentStatus).toBe('PARTIALLY_PAID');
+
+    // Duplicate reference rejected
+    const dupPay = await request(app)
+      .post(`/api/invoices/${inv._id}/payments`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ amount: 1000, method: 'UPI', reference: 'UTR-1001' });
+    expect(dupPay.status).toBe(409);
+
+    // Overpayment rejected
+    const overPay = await request(app)
+      .post(`/api/invoices/${inv._id}/payments`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ amount: 7000, method: 'BANK_TRANSFER' });
+    expect(overPay.status).toBe(400);
+
+    // Final settlement
+    const pay2 = await request(app)
+      .post(`/api/invoices/${inv._id}/payments`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ amount: 6800, method: 'BANK_TRANSFER', reference: 'NEFT-2002' });
+    expect(pay2.status).toBe(201);
+    expect(pay2.body.invoice.paidAmount).toBe(11800);
+    expect(pay2.body.invoice.outstandingBalance).toBe(0);
+    expect(pay2.body.invoice.paymentStatus).toBe('PAID');
+
+    // Client can download their own invoice PDF, Client B cannot
+    const pdfA = await request(app)
+      .get(`/api/invoices/${inv._id}/pdf`)
+      .set('Authorization', `Bearer ${clientAToken}`);
+    expect(pdfA.status).toBe(200);
+    expect(pdfA.headers['content-type']).toContain('application/pdf');
+
+    const pdfB = await request(app)
+      .get(`/api/invoices/${inv._id}/pdf`)
+      .set('Authorization', `Bearer ${clientBToken}`);
+    expect(pdfB.status).toBe(403);
+  });
 });

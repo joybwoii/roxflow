@@ -5,6 +5,11 @@ import { assertClientAccess, authenticate, requireRole } from '../middleware/aut
 import { Client } from '../models/Client';
 import { ClientGrowthRecord, IClientGrowthRecord } from '../models/ClientGrowthRecord';
 import { logActivity } from '../services/activityLog.service';
+import {
+  calculateEngagementRate,
+  calculateGrowthPercentage,
+  calculateNetFollowerGrowth,
+} from '../utils/calculations';
 
 const router = Router();
 router.use(authenticate);
@@ -27,7 +32,7 @@ function calcDelta(current?: number, previous?: number): MetricDelta {
 
   const delta = cur - prev;
   // Never display misleading percentages when previous value is 0
-  const percent = prev > 0 ? Number(((delta / prev) * 100).toFixed(2)) : null;
+  const percent = calculateGrowthPercentage(cur, prev);
   const direction = delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral';
 
   return { current: cur, previous: prev, delta, percent, direction };
@@ -153,17 +158,31 @@ router.get('/admin/overview', requireRole('ADMIN'), async (req, res, next) => {
       .populate('assignedStaff', 'name email')
       .sort({ businessName: 1 });
 
+    const clientIds = clients.map((c) => c._id);
+    const allSaved = await ClientGrowthRecord.find({
+      clientId: { $in: clientIds },
+      status: 'SAVED',
+    })
+      .populate('createdBy', 'name email')
+      .sort({ reportingYear: -1, reportingMonth: -1 });
+
+    const recordsByClient = new Map<string, typeof allSaved>();
+    for (const r of allSaved) {
+      const cid = r.clientId.toString();
+      const list = recordsByClient.get(cid) || [];
+      list.push(r);
+      recordsByClient.set(cid, list);
+    }
+
+    const targetScore = year * 12 + month;
     const rows = [];
     const missingRecords = [];
     const decliningClients = [];
 
     for (const c of clients) {
-      const current = await ClientGrowthRecord.findOne({
-        clientId: c._id,
-        reportingMonth: month,
-        reportingYear: year,
-        status: 'SAVED',
-      }).populate('createdBy', 'name email');
+      const list = recordsByClient.get(c._id.toString()) || [];
+      const current =
+        list.find((r) => r.reportingMonth === month && r.reportingYear === year) || null;
 
       if (!current) {
         missingRecords.push({
@@ -175,11 +194,8 @@ router.get('/admin/overview', requireRole('ADMIN'), async (req, res, next) => {
       }
 
       const previous = current
-        ? await findPreviousRecord(c._id.toString(), month, year)
-        : await ClientGrowthRecord.findOne({ clientId: c._id, status: 'SAVED' }).sort({
-            reportingYear: -1,
-            reportingMonth: -1,
-          });
+        ? list.find((r) => r.reportingYear * 12 + r.reportingMonth < targetScore) || null
+        : list[0] || null;
 
       const comparison = current ? computeRecordComparison(current, previous) : null;
 
@@ -413,14 +429,25 @@ router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
     // Compute netFollowerGrowth if followers & previous followers exist, or gained/lost exist
     let netGrowth = data.netFollowerGrowth;
     if (netGrowth === undefined) {
-      if (typeof data.followers === 'number' && typeof previous?.followers === 'number') {
-        netGrowth = data.followers - previous.followers;
-      } else if (
-        typeof data.followersGained === 'number' &&
-        typeof data.followersLost === 'number'
-      ) {
-        netGrowth = data.followersGained - data.followersLost;
-      }
+      const computedNet = calculateNetFollowerGrowth({
+        followers: data.followers,
+        previousFollowers: previous?.followers,
+        followersGained: data.followersGained,
+        followersLost: data.followersLost,
+      });
+      if (computedNet !== null) netGrowth = computedNet;
+    }
+
+    let engagementRate = data.engagementRate;
+    if (engagementRate === undefined) {
+      const computedEr = calculateEngagementRate({
+        likes: data.likes,
+        comments: data.comments,
+        shares: data.shares,
+        saves: data.saves,
+        reach: data.reach,
+      });
+      if (computedEr !== null) engagementRate = computedEr;
     }
 
     const record = await ClientGrowthRecord.create({
@@ -428,6 +455,7 @@ router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       clientId: new mongoose.Types.ObjectId(data.clientId),
       recordDate: data.recordDate ? new Date(data.recordDate) : new Date(),
       netFollowerGrowth: netGrowth,
+      engagementRate,
       createdBy: new mongoose.Types.ObjectId(req.user!.id),
     });
 
@@ -517,14 +545,31 @@ router.patch('/:id', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
         parsed.followersGained !== undefined ||
         parsed.followersLost !== undefined)
     ) {
-      if (typeof record.followers === 'number' && typeof previous?.followers === 'number') {
-        record.netFollowerGrowth = record.followers - previous.followers;
-      } else if (
-        typeof record.followersGained === 'number' &&
-        typeof record.followersLost === 'number'
-      ) {
-        record.netFollowerGrowth = record.followersGained - record.followersLost;
-      }
+      const computedNet = calculateNetFollowerGrowth({
+        followers: record.followers,
+        previousFollowers: previous?.followers,
+        followersGained: record.followersGained,
+        followersLost: record.followersLost,
+      });
+      if (computedNet !== null) record.netFollowerGrowth = computedNet;
+    }
+
+    if (
+      parsed.engagementRate === undefined &&
+      (parsed.likes !== undefined ||
+        parsed.comments !== undefined ||
+        parsed.shares !== undefined ||
+        parsed.saves !== undefined ||
+        parsed.reach !== undefined)
+    ) {
+      const computedEr = calculateEngagementRate({
+        likes: record.likes,
+        comments: record.comments,
+        shares: record.shares,
+        saves: record.saves,
+        reach: record.reach,
+      });
+      if (computedEr !== null) record.engagementRate = computedEr;
     }
 
     record.updatedBy = new mongoose.Types.ObjectId(req.user!.id);

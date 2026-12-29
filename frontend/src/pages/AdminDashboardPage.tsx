@@ -11,8 +11,8 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { formatCurrency, formatDate, MONTHS } from '../lib/utils';
-import { Badge, Card, Select } from '../components/ui';
+import { formatDate, MONTHS } from '../lib/utils';
+import { Badge, Card, ProgressBar, Select, Skeleton } from '../components/ui';
 
 export function AdminDashboardPage() {
   const now = new Date();
@@ -41,23 +41,23 @@ export function AdminDashboardPage() {
   const recentActivity = data?.recentActivity || [];
 
   const kpis = [
-    { label: 'Active Clients', value: summary?.totalActiveClients ?? 0, icon: Users, color: 'text-blue-600' },
-    { label: 'Total Staff', value: summary?.totalStaff ?? 0, icon: UserCheck, color: 'text-slate-700' },
-    { label: 'Monthly Deliverables', value: summary?.totalMonthlyDeliverables ?? 0, icon: CheckCircle2, color: 'text-slate-900' },
-    { label: 'Posted Content', value: summary?.totalPostedContent ?? 0, icon: CheckCircle2, color: 'text-emerald-600' },
-    { label: 'Pending Content', value: summary?.totalPendingContent ?? 0, icon: Clock, color: 'text-amber-600' },
-    { label: 'Completion Rate', value: `${summary?.monthlyCompletionPercentage ?? 0}%`, icon: CheckCircle2, color: 'text-blue-600' },
-    { label: 'Open / Unresolved Tickets', value: `${summary?.openTickets ?? 0} / ${summary?.unresolvedTickets ?? 0}`, icon: Ticket, color: 'text-red-600' },
-    { label: 'Reports (Review / Published)', value: `${summary?.reportsAwaitingReview ?? 0} / ${summary?.reportsPublished ?? 0}`, icon: FileBarChart2, color: 'text-indigo-600' },
-    { label: 'Pending Invoices', value: summary?.pendingInvoices ?? 0, icon: Receipt, color: 'text-amber-600' },
+    { label: 'Active Clients', value: summary?.totalActiveClients ?? 0, icon: Users, color: 'text-rose-600', bg: 'bg-rose-50 border-rose-100' },
+    { label: 'Total Staff', value: summary?.totalStaff ?? 0, icon: UserCheck, color: 'text-zinc-800', bg: 'bg-zinc-100 border-zinc-200' },
+    { label: 'Monthly Deliverables', value: summary?.totalMonthlyDeliverables ?? 0, icon: CheckCircle2, color: 'text-zinc-900', bg: 'bg-zinc-100 border-zinc-200' },
+    { label: 'Posted Content', value: summary?.totalPostedContent ?? 0, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50 border-emerald-100' },
+    { label: 'Pending Content', value: summary?.totalPendingContent ?? 0, icon: Clock, color: 'text-amber-600', bg: 'bg-amber-50 border-amber-100' },
+    { label: 'Completion Rate', value: `${summary?.monthlyCompletionPercentage ?? 0}%`, icon: CheckCircle2, color: 'text-rose-600', bg: 'bg-rose-50 border-rose-100' },
+    { label: 'Open / Unresolved Tickets', value: `${summary?.openTickets ?? 0} / ${summary?.unresolvedTickets ?? 0}`, icon: Ticket, color: 'text-red-600', bg: 'bg-red-50 border-red-100' },
+    { label: 'Reports (Review / Published)', value: `${summary?.reportsAwaitingReview ?? 0} / ${summary?.reportsPublished ?? 0}`, icon: FileBarChart2, color: 'text-zinc-800', bg: 'bg-zinc-100 border-zinc-200' },
+    { label: 'Pending Invoices', value: summary?.pendingInvoices ?? 0, icon: Receipt, color: 'text-amber-600', bg: 'bg-amber-50 border-amber-100' },
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Admin Overview</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-2xl font-bold text-zinc-900">Admin Overview</h1>
+          <p className="text-sm text-zinc-500">
             Complete visibility across all Userox Innovations clients, deliverables, reports, and tickets.
           </p>
         </div>
@@ -93,14 +93,14 @@ export function AdminDashboardPage() {
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <Card key={kpi.label} className="p-5 flex items-center justify-between">
+            <Card key={kpi.label} className="p-5 flex items-center justify-between hover:shadow-md">
               <div>
-                <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
-                <div className="mt-1 text-2xl font-bold text-slate-900">
-                  {isLoading ? '—' : kpi.value}
+                <div className="text-xs font-medium text-zinc-500">{kpi.label}</div>
+                <div className="mt-1.5 text-2xl font-bold text-zinc-900 tabular-nums">
+                  {isLoading ? <Skeleton className="h-7 w-20 mt-1" /> : kpi.value}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
+              <div className={`rounded-xl p-3 border ${kpi.bg}`}>
                 <Icon className={`h-5 w-5 ${kpi.color}`} />
               </div>
             </Card>
@@ -110,15 +110,15 @@ export function AdminDashboardPage() {
 
       {/* Client Overview Table */}
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 sm:px-6 py-4">
-          <h2 className="text-base font-semibold text-slate-900">Client Monthly Progress</h2>
-          <Link to="/admin/clients" className="text-xs font-medium text-blue-600 hover:underline">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 px-4 sm:px-6 py-4">
+          <h2 className="text-base font-semibold text-zinc-900">Client Monthly Progress</h2>
+          <Link to="/admin/clients" className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline">
             Manage Clients →
           </Link>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-600 border-b border-slate-200">
+            <thead className="bg-zinc-50 text-xs font-semibold text-zinc-600 border-b border-zinc-200">
               <tr>
                 <th className="px-6 py-3">Client Name</th>
                 <th className="px-6 py-3">Assigned Staff</th>
@@ -130,43 +130,49 @@ export function AdminDashboardPage() {
                 <th className="px-6 py-3">Invoice Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {clients.length === 0 ? (
+            <tbody className="divide-y divide-zinc-100">
+              {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-8 text-center text-slate-500">
+                  <td colSpan={8} className="px-6 py-8">
+                    <div className="space-y-2">
+                      <Skeleton className="h-8 w-full" />
+                      <Skeleton className="h-8 w-full" />
+                    </div>
+                  </td>
+                </tr>
+              ) : clients.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-8 text-center text-zinc-500">
                     No client records found for the selected filters.
                   </td>
                 </tr>
               ) : (
                 clients.map((c: any) => (
-                  <tr key={c._id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={c._id} className="hover:bg-zinc-50/80 transition-colors">
                     <td className="px-6 py-3.5 font-medium">
                       <Link
                         to={`/admin/clients/${c._id}`}
-                        className="text-slate-900 hover:text-blue-600 hover:underline"
+                        className="text-zinc-900 hover:text-rose-600 hover:underline"
                       >
                         {c.businessName}
                       </Link>
-                      <div className="text-[11px] text-slate-400">{c.clientCode}</div>
+                      <div className="text-[11px] text-zinc-400">{c.clientCode}</div>
                     </td>
-                    <td className="px-6 py-3.5 text-slate-600">
+                    <td className="px-6 py-3.5 text-zinc-600">
                       {(c.assignedStaff || []).map((s: any) => s.name).join(', ') || 'Unassigned'}
                     </td>
-                    <td className="px-6 py-3.5 font-medium">{c.monthlyTarget}</td>
-                    <td className="px-6 py-3.5 text-emerald-700 font-semibold">{c.posted}</td>
-                    <td className="px-6 py-3.5 text-amber-700 font-semibold">{c.pending}</td>
+                    <td className="px-6 py-3.5 font-medium tabular-nums">{c.monthlyTarget}</td>
+                    <td className="px-6 py-3.5 text-emerald-700 font-semibold tabular-nums">{c.posted}</td>
+                    <td className="px-6 py-3.5 text-amber-700 font-semibold tabular-nums">{c.pending}</td>
                     <td className="px-6 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <div className="h-2 w-20 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full bg-blue-600 rounded-full"
-                            style={{ width: `${Math.min(100, c.completion)}%` }}
-                          />
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-20">
+                          <ProgressBar value={c.completion} />
                         </div>
-                        <span className="text-xs font-medium text-slate-700">{c.completion}%</span>
+                        <span className="text-xs font-semibold text-zinc-700 tabular-nums">{c.completion}%</span>
                       </div>
                     </td>
-                    <td className="px-6 py-3.5 text-slate-600">{formatDate(c.invoiceDate)}</td>
+                    <td className="px-6 py-3.5 text-zinc-600">{formatDate(c.invoiceDate)}</td>
                     <td className="px-6 py-3.5">
                       <Badge
                         variant={
@@ -177,7 +183,7 @@ export function AdminDashboardPage() {
                               : 'warning'
                         }
                       >
-                        {c.invoiceStatus}
+                        {String(c.invoiceStatus || 'PENDING').replace(/_/g, ' ')}
                       </Badge>
                     </td>
                   </tr>
@@ -190,26 +196,26 @@ export function AdminDashboardPage() {
 
       {/* Recent Activity */}
       <Card className="p-6">
-        <h2 className="text-base font-semibold text-slate-900 mb-4">Recent Agency Activity</h2>
+        <h2 className="text-base font-semibold text-zinc-900 mb-4">Recent Agency Activity</h2>
         {recentActivity.length === 0 ? (
-          <p className="text-sm text-slate-500">No activity recorded yet.</p>
+          <p className="text-sm text-zinc-500">No activity recorded yet.</p>
         ) : (
           <div className="space-y-3">
             {recentActivity.slice(0, 8).map((log: any) => (
               <div
                 key={log._id}
-                className="flex items-center justify-between text-xs border-b border-slate-100 pb-2.5 last:border-0"
+                className="flex items-center justify-between text-xs border-b border-zinc-100 pb-2.5 last:border-0"
               >
                 <div>
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-zinc-900">
                     {log.actorId?.name || 'System'}
                   </span>{' '}
-                  <span className="text-slate-600">
-                    performed <span className="font-medium text-slate-800">{log.action}</span> on{' '}
+                  <span className="text-zinc-600">
+                    performed <span className="font-medium text-zinc-800">{log.action}</span> on{' '}
                     {log.entityType}
                   </span>
                 </div>
-                <span className="text-slate-400">{formatDate(log.createdAt)}</span>
+                <span className="text-zinc-400">{formatDate(log.createdAt)}</span>
               </div>
             ))}
           </div>

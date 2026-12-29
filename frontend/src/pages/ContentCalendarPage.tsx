@@ -7,7 +7,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
 import { toast } from 'sonner';
-import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Copy, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, uploadFile } from '../lib/api';
 import { formatDate, getMonthName, MONTHS } from '../lib/utils';
@@ -23,7 +23,7 @@ import {
   Select,
   Textarea,
 } from '../components/ui';
-import { ClientRecord, ContentItem, ContentType, SpecialDay } from '../types';
+import { ClientRecord, ContentItem, ContentType, SpecialDay, StaffMember } from '../types';
 
 export function ContentCalendarPage() {
   const { user } = useAuth();
@@ -58,6 +58,7 @@ export function ContentCalendarPage() {
     creativeDirection: '',
     referenceImageUrl: '',
     finalCreativeUrl: '',
+    assignedStaff: '',
     notes: '',
   });
 
@@ -72,6 +73,12 @@ export function ContentCalendarPage() {
     queryKey: ['clients-dropdown'],
     enabled: !isClient,
     queryFn: async () => (await api.get('/clients')).data.clients as ClientRecord[],
+  });
+
+  const { data: staffList = [] } = useQuery({
+    queryKey: ['staff-list'],
+    enabled: canEdit,
+    queryFn: async () => (await api.get('/users/staff')).data.staff as StaffMember[],
   });
 
   useEffect(() => {
@@ -102,11 +109,15 @@ export function ContentCalendarPage() {
 
   const saveItemMutation = useMutation({
     mutationFn: async () => {
+      const payload = {
+        ...itemForm,
+        assignedStaff: itemForm.assignedStaff || undefined,
+      };
       if (editingItem) {
-        return api.patch(`/calendars/items/${editingItem._id}`, itemForm);
+        return api.patch(`/calendars/items/${editingItem._id}`, payload);
       }
       return api.post('/calendars/items', {
-        ...itemForm,
+        ...payload,
         clientId: activeClientId,
         month,
         year,
@@ -125,6 +136,36 @@ export function ContentCalendarPage() {
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Failed to save content entry');
+    },
+  });
+
+  const duplicateItemMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/calendars/items/${id}/duplicate`),
+    onSuccess: () => {
+      toast.success('Content entry duplicated');
+      queryClient.invalidateQueries({ queryKey: ['calendar'] });
+      queryClient.invalidateQueries({ queryKey: ['tracker'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['client-metrics'] });
+      setItemModalOpen(false);
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Failed to duplicate entry');
+    },
+  });
+
+  const rescheduleMutation = useMutation({
+    mutationFn: ({ id, publishingDate }: { id: string; publishingDate: string }) =>
+      api.patch(`/calendars/items/${id}`, { publishingDate }),
+    onSuccess: () => {
+      toast.success('Publishing date updated');
+      queryClient.invalidateQueries({ queryKey: ['calendar'] });
+      queryClient.invalidateQueries({ queryKey: ['tracker'] });
+    },
+    onError: () => {
+      toast.error('Failed to reschedule item');
+      queryClient.invalidateQueries({ queryKey: ['calendar'] });
     },
   });
 
@@ -192,6 +233,7 @@ export function ContentCalendarPage() {
       creativeDirection: '',
       referenceImageUrl: '',
       finalCreativeUrl: '',
+      assignedStaff: '',
       notes: '',
     });
     setItemModalOpen(true);
@@ -210,6 +252,7 @@ export function ContentCalendarPage() {
       creativeDirection: item.creativeDirection || '',
       referenceImageUrl: item.referenceImageUrl || '',
       finalCreativeUrl: item.finalCreativeUrl || '',
+      assignedStaff: item.assignedStaff?._id || '',
       notes: item.notes || '',
     });
     setItemModalOpen(true);
@@ -223,16 +266,18 @@ export function ContentCalendarPage() {
       id: `item-${item._id}`,
       title: `[${item.contentType}] ${item.title}`,
       start: item.publishingDate.slice(0, 10),
-      backgroundColor: item.publishingStatus === 'POSTED' ? '#16a34a' : '#2563eb',
-      borderColor: item.publishingStatus === 'POSTED' ? '#15803d' : '#1d4ed8',
+      backgroundColor: item.publishingStatus === 'POSTED' ? '#16a34a' : '#111111',
+      borderColor: item.publishingStatus === 'POSTED' ? '#15803d' : '#111111',
+      editable: canEdit,
       extendedProps: { kind: 'item', item },
     })),
     ...specialDays.map((sd) => ({
       id: `sd-${sd._id}`,
       title: `★ ${sd.title}`,
       start: sd.date.slice(0, 10),
-      backgroundColor: '#f59e0b',
-      borderColor: '#d97706',
+      backgroundColor: '#e11d48',
+      borderColor: '#be123c',
+      editable: false,
       extendedProps: { kind: 'special', specialDay: sd },
     })),
   ];
@@ -323,7 +368,7 @@ export function ContentCalendarPage() {
             <span>Target: <strong>{calData.metrics.totalDeliverables}</strong></span>
             <span className="text-emerald-700">Posted: <strong>{calData.metrics.postedCount}</strong></span>
             <span className="text-amber-700">Pending: <strong>{calData.metrics.pendingCount}</strong></span>
-            <span className="text-blue-700">Completion: <strong>{calData.metrics.completionPercentage}%</strong></span>
+            <span className="text-rose-600 tabular-nums">Completion: <strong>{calData.metrics.completionPercentage}%</strong></span>
           </div>
         )}
       </div>
@@ -378,6 +423,18 @@ export function ContentCalendarPage() {
             }
           }}
           events={calendarEvents}
+          editable={canEdit}
+          eventDrop={(info) => {
+            const props = info.event.extendedProps as { kind: string; item?: ContentItem };
+            if (props.kind === 'item' && props.item && info.event.startStr) {
+              rescheduleMutation.mutate({
+                id: props.item._id,
+                publishingDate: info.event.startStr.slice(0, 10),
+              });
+            } else {
+              info.revert();
+            }
+          }}
           dateClick={(info) => {
             if (canEdit) openCreateItem(info.dateStr);
           }}
@@ -492,6 +549,22 @@ export function ContentCalendarPage() {
                 onChange={(e) => setItemForm({ ...itemForm, creativeDirection: e.target.value })}
               />
             </div>
+            {canEdit && (
+              <div className="sm:col-span-2">
+                <Label>Assigned Staff</Label>
+                <Select
+                  value={itemForm.assignedStaff}
+                  onChange={(e) => setItemForm({ ...itemForm, assignedStaff: e.target.value })}
+                >
+                  <option value="">Default (Current User)</option>
+                  {staffList.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -548,16 +621,27 @@ export function ContentCalendarPage() {
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             {canEdit && editingItem ? (
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                onClick={() => setDeleteTarget(editingItem)}
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setDeleteTarget(editingItem)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={duplicateItemMutation.isPending}
+                  onClick={() => duplicateItemMutation.mutate(editingItem._id)}
+                >
+                  <Copy className="h-3.5 w-3.5" /> Duplicate
+                </Button>
+              </div>
             ) : (
               <div />
             )}

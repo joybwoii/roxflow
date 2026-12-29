@@ -11,9 +11,10 @@ import {
   YAxis,
 } from 'recharts';
 import { toast } from 'sonner';
-import { CheckCircle, Plus, Send } from 'lucide-react';
+import { CheckCircle, Pencil, Plus, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, uploadFile } from '../lib/api';
+import { calculateEngagementRate } from '../lib/calculations';
 import { getMonthName, MONTHS } from '../lib/utils';
 import { DocumentShareActions } from '../components/DocumentShareActions';
 import { Badge, Button, Card, Input, Label, Modal, Select, Textarea } from '../components/ui';
@@ -166,6 +167,51 @@ export function PerformanceReportsPage() {
     }
   };
 
+  const openEditReport = (r: PerformanceReport) => {
+    const cid = typeof r.clientId === 'object' ? r.clientId._id : r.clientId;
+    setForm({
+      clientId: cid,
+      month: r.month,
+      year: r.year,
+      dataSource: r.dataSource,
+      totalViews: r.accountPerformance.totalViews,
+      totalReach: r.accountPerformance.totalReach,
+      totalInteractions: r.accountPerformance.totalInteractions,
+      totalFollowers: r.accountPerformance.totalFollowers,
+      followersGained: r.accountPerformance.followersGained,
+      followersLost: r.accountPerformance.followersLost,
+      profileVisits: r.accountPerformance.profileVisits,
+      websiteLinkTaps: r.accountPerformance.websiteLinkTaps,
+      likes: r.engagement.likes,
+      comments: r.engagement.comments,
+      shares: r.engagement.shares,
+      saves: r.engagement.saves,
+      engagementRate:
+        r.engagement.engagementRate ??
+        calculateEngagementRate({
+          likes: r.engagement.likes,
+          comments: r.engagement.comments,
+          shares: r.engagement.shares,
+          saves: r.engagement.saves,
+          reach: r.accountPerformance.totalReach,
+        }) ??
+        0,
+      totalReels: r.contentPerformance.totalReels,
+      totalCarouselPosts: r.contentPerformance.totalCarouselPosts,
+      totalStaticPosts: r.contentPerformance.totalStaticPosts,
+      topPerformingContent: r.contentPerformance.topPerformingContent || '',
+      bestPerformingReel: r.contentPerformance.bestPerformingReel || '',
+      bestPerformingPost: r.contentPerformance.bestPerformingPost || '',
+      whatPerformedWell: r.observations.whatPerformedWell || '',
+      whatNeedsImprovement: r.observations.whatNeedsImprovement || '',
+      audienceObservations: r.observations.audienceObservations || '',
+      contentInsights: r.observations.contentInsights || '',
+      recommendations: r.observations.recommendations || '',
+      screenshots: r.screenshots || [],
+    });
+    setBuilderOpen(true);
+  };
+
   const chartData = selectedReport
     ? [
         { name: 'Likes', value: selectedReport.engagement.likes },
@@ -289,6 +335,15 @@ export function PerformanceReportsPage() {
                         >
                           View
                         </Button>
+                        {canEdit && r.status !== 'PUBLISHED' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditReport(r)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" /> Edit
+                          </Button>
+                        )}
                         <DocumentShareActions
                           clientId={typeof r.clientId === 'object' ? r.clientId._id : r.clientId}
                           documentType="PERFORMANCE_REPORT"

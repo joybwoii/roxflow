@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { api, uploadFile } from '../lib/api';
 import { formatDate } from '../lib/utils';
 import { Badge, Button, Card, Input, Label, Modal, Select, Textarea } from '../components/ui';
-import { StaffMember, TicketMessageRecord, TicketRecord } from '../types';
+import { ClientRecord, StaffMember, TicketMessageRecord, TicketRecord } from '../types';
 
 export function TicketsPage() {
   const { user } = useAuth();
@@ -18,9 +18,11 @@ export function TicketsPage() {
   const [raiseOpen, setRaiseOpen] = useState(false);
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [replyAttachmentUrl, setReplyAttachmentUrl] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
 
   const [newTicket, setNewTicket] = useState({
+    clientId: '',
     subject: '',
     category: 'CONTENT_CORRECTION',
     description: '',
@@ -39,6 +41,12 @@ export function TicketsPage() {
     queryKey: ['staff-list'],
     enabled: isStaffOrAdmin,
     queryFn: async () => (await api.get('/users/staff')).data.staff as StaffMember[],
+  });
+
+  const { data: clients = [] } = useQuery({
+    queryKey: ['clients-dropdown'],
+    enabled: isStaffOrAdmin,
+    queryFn: async () => (await api.get('/clients')).data.clients as ClientRecord[],
   });
 
   const { data: ticketDetail } = useQuery({
@@ -65,6 +73,7 @@ export function TicketsPage() {
       queryClient.invalidateQueries({ queryKey: ['staff-overview'] });
       setRaiseOpen(false);
       setNewTicket({
+        clientId: '',
         subject: '',
         category: 'CONTENT_CORRECTION',
         description: '',
@@ -82,10 +91,12 @@ export function TicketsPage() {
       api.post(`/tickets/${activeTicketId}/messages`, {
         message: replyText,
         isInternalNote: isStaffOrAdmin ? isInternalNote : false,
+        attachmentUrl: replyAttachmentUrl || undefined,
       }),
     onSuccess: () => {
       toast.success(isInternalNote ? 'Internal note added' : 'Reply sent');
       setReplyText('');
+      setReplyAttachmentUrl('');
       setIsInternalNote(false);
       queryClient.invalidateQueries({ queryKey: ['ticket-detail', activeTicketId] });
       queryClient.invalidateQueries({ queryKey: ['tickets'] });
@@ -153,11 +164,9 @@ export function TicketsPage() {
             <option value="CLOSED">Closed</option>
           </Select>
 
-          {isClient && (
-            <Button variant="secondary" onClick={() => setRaiseOpen(true)}>
-              <MessageSquarePlus className="h-4 w-4" /> RAISE A TICKET
-            </Button>
-          )}
+          <Button variant="secondary" onClick={() => setRaiseOpen(true)}>
+            <MessageSquarePlus className="h-4 w-4" /> RAISE A TICKET
+          </Button>
         </div>
       </div>
 
@@ -195,7 +204,7 @@ export function TicketsPage() {
                     onClick={() => setActiveTicketId(t._id)}
                     className={`hover:bg-slate-50 cursor-pointer ${t.isUnread ? 'bg-rose-50/40' : ''}`}
                   >
-                    <td className="px-6 py-4 font-semibold text-blue-600">
+                    <td className="px-6 py-4 font-semibold text-rose-600">
                       <span className="inline-flex items-center gap-2">
                         {t.isUnread && (
                           <span
@@ -249,6 +258,23 @@ export function TicketsPage() {
           }}
           className="space-y-4"
         >
+          {isStaffOrAdmin && (
+            <div>
+              <Label>Client *</Label>
+              <Select
+                required
+                value={newTicket.clientId}
+                onChange={(e) => setNewTicket({ ...newTicket, clientId: e.target.value })}
+              >
+                <option value="">Select client...</option>
+                {clients.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.businessName}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div>
             <Label>Subject *</Label>
             <Input
@@ -380,8 +406,8 @@ export function TicketsPage() {
                     m.isInternalNote
                       ? 'bg-amber-50 border-amber-200'
                       : m.senderId?.role === 'CLIENT'
-                        ? 'bg-slate-50 border-slate-200'
-                        : 'bg-blue-50/50 border-blue-100'
+                        ? 'bg-zinc-50 border-zinc-200'
+                        : 'bg-rose-50/50 border-rose-100'
                   }`}
                 >
                   <div className="flex items-center justify-between text-xs mb-1">
@@ -419,19 +445,34 @@ export function TicketsPage() {
                 }
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {isStaffOrAdmin ? (
-                  <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isInternalNote}
-                      onChange={(e) => setIsInternalNote(e.target.checked)}
-                    />
-                    Internal staff note (hidden from client)
-                  </label>
-                ) : (
-                  <div />
-                )}
-                <Button type="submit" size="sm" disabled={replyMutation.isPending}>
+                <div className="flex flex-wrap items-center gap-3">
+                  {isStaffOrAdmin && (
+                    <label className="flex items-center gap-2 text-xs text-zinc-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isInternalNote}
+                        onChange={(e) => setIsInternalNote(e.target.checked)}
+                      />
+                      Internal staff note (hidden from client)
+                    </label>
+                  )}
+                  <input
+                    type="file"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      try {
+                        const url = await uploadFile(f, 'ticket-attachments');
+                        setReplyAttachmentUrl(url);
+                        toast.success('Attachment added');
+                      } catch {
+                        toast.error('Upload failed');
+                      }
+                    }}
+                    className="text-xs text-zinc-500"
+                  />
+                </div>
+                <Button type="submit" size="sm" variant="secondary" disabled={replyMutation.isPending}>
                   <Send className="h-3.5 w-3.5" /> {isInternalNote ? 'Add Note' : 'Send Reply'}
                 </Button>
               </div>

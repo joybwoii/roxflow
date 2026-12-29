@@ -7,6 +7,7 @@ import { PerformanceReport } from '../models/PerformanceReport';
 import { logActivity } from '../services/activityLog.service';
 import { createNotifications } from '../services/notification.service';
 import { generatePerformanceReportPdf } from '../services/pdf.service';
+import { calculateEngagementRate } from '../utils/calculations';
 
 const router = Router();
 router.use(authenticate);
@@ -133,6 +134,17 @@ router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
     }
 
     const nextStatus = data.status || 'DRAFT';
+    const computedEngagementRate =
+      data.engagement.engagementRate && data.engagement.engagementRate > 0
+        ? data.engagement.engagementRate
+        : calculateEngagementRate({
+            likes: data.engagement.likes,
+            comments: data.engagement.comments,
+            shares: data.engagement.shares,
+            saves: data.engagement.saves,
+            reach: data.accountPerformance.totalReach,
+          }) ?? undefined;
+
     const updateDoc: Record<string, unknown> = {
       clientId: new mongoose.Types.ObjectId(data.clientId),
       month: data.month,
@@ -140,7 +152,10 @@ router.post('/', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       dataSource: data.dataSource,
       status: nextStatus,
       accountPerformance: data.accountPerformance,
-      engagement: data.engagement,
+      engagement: {
+        ...data.engagement,
+        engagementRate: computedEngagementRate,
+      },
       contentPerformance: data.contentPerformance,
       observations: data.observations,
       screenshots: data.screenshots,

@@ -17,6 +17,10 @@ import { Ticket } from '../models/Ticket';
 import { User } from '../models/User';
 import { logActivity } from '../services/activityLog.service';
 import { sendEmailNotification } from '../services/notification.service';
+import {
+  calculateCompletionPercentage,
+  calculatePendingDeliverables,
+} from '../utils/calculations';
 import { hashToken } from './auth.routes';
 
 const router = Router();
@@ -80,11 +84,8 @@ export async function calculateClientMonthlyMetrics(
 
   const totalDeliverables = cycle ? cycle.deliverableTarget : client.monthlyDeliverableTarget;
   const postedCount = items.filter((i) => i.publishingStatus === 'POSTED').length;
-  const pendingCount = Math.max(0, totalDeliverables - postedCount);
-  const completionPercentage =
-    totalDeliverables > 0
-      ? Number(((postedCount / totalDeliverables) * 100).toFixed(2))
-      : 0;
+  const pendingCount = calculatePendingDeliverables(postedCount, totalDeliverables);
+  const completionPercentage = calculateCompletionPercentage(postedCount, totalDeliverables);
 
   const base = {
     clientId,
@@ -142,75 +143,116 @@ router.get('/overview/summary', requireRole('ADMIN', 'STAFF'), async (req, res, 
 
     const clientIds = clients.map((c) => c._id);
 
-    const [staffCount, openTickets, unresolvedTickets, reportsAwaitingReview, reportsPublished, pendingInvoices] =
-      await Promise.all([
-        User.countDocuments({ role: 'STAFF', isActive: true }),
-        Ticket.countDocuments({ clientId: { $in: clientIds }, status: 'OPEN' }),
-        Ticket.countDocuments({
-          clientId: { $in: clientIds },
-          status: { $in: ['OPEN', 'IN_PROGRESS', 'WAITING_FOR_CLIENT'] },
-        }),
-        PerformanceReport.countDocuments({
-          clientId: { $in: clientIds },
-          month,
-          year,
-          status: 'SUBMITTED',
-        }),
-        PerformanceReport.countDocuments({
-          clientId: { $in: clientIds },
-          month,
-          year,
-          status: 'PUBLISHED',
-        }),
-        Invoice.countDocuments({
-          clientId: { $in: clientIds },
-          paymentStatus: { $in: ['PENDING', 'OVERDUE', 'PARTIALLY_PAID'] },
-        }),
-      ]);
+    const [
+      staffCount,
+      openTickets,
+      unresolvedTickets,
+      reportsAwaitingReview,
+      reportsPublished,
+      pendingInvoices,
+      cycles,
+      contentAgg,
+      invoices,
+    ] = await Promise.all([
+      User.countDocuments({ role: 'STAFF', isActive: true }),
+      Ticket.countDocuments({ clientId: { $in: clientIds }, status: 'OPEN' }),
+      Ticket.countDocuments({
+        clientId: { $in: clientIds },
+        status: { $in: ['OPEN', 'IN_PROGRESS', 'WAITING_FOR_CLIENT'] },
+      }),
+      PerformanceReport.countDocuments({
+        clientId: { $in: clientIds },
+        month,
+        year,
+        status: 'SUBMITTED',
+      }),
+      PerformanceReport.countDocuments({
+        clientId: { $in: clientIds },
+        month,
+        year,
+        status: 'PUBLISHED',
+      }),
+      Invoice.countDocuments({
+        clientId: { $in: clientIds },
+        paymentStatus: { $in: ['PENDING', 'OVERDUE', 'PARTIALLY_PAID'] },
+      }),
+      ClientServiceCycle.find({ clientId: { $in: clientIds }, month, year }).lean(),
+      ContentItem.aggregate([
+        { $match: { clientId: { $in: clientIds }, month, year } },
+        {
+          $group: {
+            _id: '$clientId',
+            postedCount: {
+              $sum: { $cond: [{ $eq: ['$publishingStatus', 'POSTED'] }, 1, 0] },
+            },
+          },
+        },
+      ]),
+      req.user!.role === 'STAFF'
+        ? Promise.resolve([])
+        : Invoice.find({
+            clientId: { $in: clientIds },
+            billingMonth: month,
+            billingYear: year,
+          })
+            .sort({ createdAt: -1 })
+            .lean(),
+    ]);
 
-    const metricsList = await Promise.all(
-      clients.map((c) =>
-        calculateClientMonthlyMetrics(c._id.toString(), month, year, req.user!.role)
-      )
+    const cycleByClient = new Map<string, any>(
+      cycles.map((cy) => [cy.clientId.toString(), cy])
     );
+    const postedByClient = new Map<string, number>(
+      contentAgg.map((g: any) => [g._id.toString(), g.postedCount])
+    );
+    const invoiceByClient = new Map<string, any>();
+    for (const inv of invoices as any[]) {
+      const cid = inv.clientId.toString();
+      if (!invoiceByClient.has(cid)) invoiceByClient.set(cid, inv);
+    }
 
     let totalMonthlyDeliverables = 0;
     let totalPostedContent = 0;
     let totalPendingContent = 0;
     const clientRows = [];
 
-    for (let idx = 0; idx < clients.length; idx++) {
-      const c = clients[idx];
-      const metrics = metricsList[idx] as any;
-      if (metrics) {
-        if (c.accountStatus === 'ACTIVE') {
-          totalMonthlyDeliverables += metrics.totalDeliverables;
-          totalPostedContent += metrics.postedCount;
-          totalPendingContent += metrics.pendingCount;
-        }
-        const row: Record<string, unknown> = {
-          _id: c._id,
-          clientCode: c.clientCode,
-          businessName: c.businessName,
-          accountStatus: c.accountStatus,
-          assignedStaff: c.assignedStaff,
-          monthlyTarget: metrics.totalDeliverables,
-          posted: metrics.postedCount,
-          pending: metrics.pendingCount,
-          completion: metrics.completionPercentage,
-        };
-        if (req.user!.role === 'ADMIN') {
-          row.invoiceDate = metrics.invoiceDate;
-          row.invoiceStatus = metrics.invoicePaymentStatus;
-        }
-        clientRows.push(row);
+    for (const c of clients) {
+      const cid = c._id.toString();
+      const cycle = cycleByClient.get(cid);
+      const totalDeliverables = cycle ? cycle.deliverableTarget : c.monthlyDeliverableTarget;
+      const postedCount = postedByClient.get(cid) || 0;
+      const pendingCount = calculatePendingDeliverables(postedCount, totalDeliverables);
+      const completionPercentage = calculateCompletionPercentage(postedCount, totalDeliverables);
+
+      if (c.accountStatus === 'ACTIVE') {
+        totalMonthlyDeliverables += totalDeliverables;
+        totalPostedContent += postedCount;
+        totalPendingContent += pendingCount;
       }
+
+      const row: Record<string, unknown> = {
+        _id: c._id,
+        clientCode: c.clientCode,
+        businessName: c.businessName,
+        accountStatus: c.accountStatus,
+        assignedStaff: c.assignedStaff,
+        monthlyTarget: totalDeliverables,
+        posted: postedCount,
+        pending: pendingCount,
+        completion: completionPercentage,
+      };
+      if (req.user!.role === 'ADMIN') {
+        const inv = invoiceByClient.get(cid);
+        row.invoiceDate = inv?.invoiceDate || cycle?.invoiceDate || null;
+        row.invoiceStatus = inv?.paymentStatus || 'PENDING';
+      }
+      clientRows.push(row);
     }
 
-    const monthlyCompletionPercentage =
-      totalMonthlyDeliverables > 0
-        ? Number(((totalPostedContent / totalMonthlyDeliverables) * 100).toFixed(2))
-        : 0;
+    const monthlyCompletionPercentage = calculateCompletionPercentage(
+      totalPostedContent,
+      totalMonthlyDeliverables
+    );
 
     const recentLogs = await ActivityLog.find(
       req.user!.role === 'ADMIN' ? {} : { clientId: { $in: clientIds } }

@@ -17,7 +17,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { toast } from 'sonner';
-import { GripVertical, Plus, Save, Trash2 } from 'lucide-react';
+import { Eye, GripVertical, Plus, Save, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, uploadFile } from '../lib/api';
 import { getMonthName, MONTHS } from '../lib/utils';
@@ -28,10 +28,12 @@ function SortableFeedTile({
   item,
   canEdit,
   onRemove,
+  onPreview,
 }: {
   item: FeedPlanItem;
   canEdit: boolean;
   onRemove: (id: string) => void;
+  onPreview: (item: FeedPlanItem) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: item.itemId,
@@ -54,32 +56,42 @@ function SortableFeedTile({
         alt={item.title}
         className="h-full w-full object-cover"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent opacity-90 flex flex-col justify-between p-2.5">
+      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/80 via-transparent to-transparent opacity-90 flex flex-col justify-between p-2.5">
         <div className="flex items-center justify-between">
           <Badge variant="info" className="text-[10px] px-2 py-0">
             {item.contentType}
           </Badge>
-          {canEdit && (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                {...attributes}
-                {...listeners}
-                className="rounded bg-white/90 p-1 text-slate-700 hover:bg-white cursor-grab"
-                title="Drag to reorder"
-              >
-                <GripVertical className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onRemove(item.itemId)}
-                className="rounded bg-white/90 p-1 text-red-600 hover:bg-white cursor-pointer"
-                title="Remove from grid"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onPreview(item)}
+              className="rounded bg-white/90 p-1 text-zinc-700 hover:bg-white cursor-pointer"
+              title="Preview post"
+            >
+              <Eye className="h-3.5 w-3.5" />
+            </button>
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  {...attributes}
+                  {...listeners}
+                  className="rounded bg-white/90 p-1 text-zinc-700 hover:bg-white cursor-grab"
+                  title="Drag to reorder"
+                >
+                  <GripVertical className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemove(item.itemId)}
+                  className="rounded bg-white/90 p-1 text-red-600 hover:bg-white cursor-pointer"
+                  title="Remove from grid"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+          </div>
         </div>
         <div className="text-xs font-semibold text-white truncate">{item.title}</div>
       </div>
@@ -102,6 +114,8 @@ export function FeedPlannerPage() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
   const [items, setItems] = useState<FeedPlanItem[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [previewItem, setPreviewItem] = useState<FeedPlanItem | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
   const [newPost, setNewPost] = useState({
@@ -135,6 +149,7 @@ export function FeedPlannerPage() {
 
   useEffect(() => {
     setItems(feedData?.items || []);
+    setDirty(false);
   }, [feedData]);
 
   const saveMutation = useMutation({
@@ -147,6 +162,7 @@ export function FeedPlannerPage() {
       }),
     onSuccess: () => {
       toast.success('Feed layout saved');
+      setDirty(false);
       queryClient.invalidateQueries({ queryKey: ['feed-plan', activeClientId, year, month] });
     },
     onError: () => toast.error('Failed to save feed layout'),
@@ -160,6 +176,7 @@ export function FeedPlannerPage() {
       const newIdx = prev.findIndex((i) => i.itemId === over.id);
       return arrayMove(prev, oldIdx, newIdx);
     });
+    setDirty(true);
   };
 
   const handleUploadThumb = async (file?: File) => {
@@ -188,6 +205,7 @@ export function FeedPlannerPage() {
       order: items.length,
     };
     setItems((prev) => [created, ...prev]);
+    setDirty(true);
     setAddOpen(false);
     setNewPost({ title: '', contentType: 'STATIC', thumbnailUrl: '', caption: '' });
   };
@@ -238,8 +256,12 @@ export function FeedPlannerPage() {
               <Button variant="outline" onClick={() => setAddOpen(true)}>
                 <Plus className="h-4 w-4" /> Add Post
               </Button>
-              <Button onClick={() => saveMutation.mutate(items)} disabled={saveMutation.isPending}>
-                <Save className="h-4 w-4" /> Save Layout
+              <Button
+                variant={dirty ? 'secondary' : 'primary'}
+                onClick={() => saveMutation.mutate(items)}
+                disabled={saveMutation.isPending}
+              >
+                <Save className="h-4 w-4" /> {dirty ? 'Save Changes*' : 'Save Layout'}
               </Button>
             </>
           )}
@@ -265,7 +287,11 @@ export function FeedPlannerPage() {
                     key={item.itemId}
                     item={item}
                     canEdit={canEdit}
-                    onRemove={(id) => setItems((prev) => prev.filter((x) => x.itemId !== id))}
+                    onPreview={(it) => setPreviewItem(it)}
+                    onRemove={(id) => {
+                      setItems((prev) => prev.filter((x) => x.itemId !== id));
+                      setDirty(true);
+                    }}
                   />
                 ))}
               </div>
@@ -327,6 +353,32 @@ export function FeedPlannerPage() {
             <Button type="submit">Add to Grid</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(previewItem)}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.title || 'Feed Preview'}
+        maxWidth="max-w-md"
+      >
+        {previewItem && (
+          <div className="space-y-3">
+            <div className="aspect-square overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
+              <img
+                src={previewItem.thumbnailUrl}
+                alt={previewItem.title}
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Badge variant="info">{previewItem.contentType}</Badge>
+              <span className="text-xs text-zinc-400">Planned Grid Preview</span>
+            </div>
+            {previewItem.caption && (
+              <p className="text-sm text-zinc-700 whitespace-pre-wrap">{previewItem.caption}</p>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   );
