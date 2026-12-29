@@ -70,12 +70,8 @@ function drawFooter(doc: PDFKit.PDFDocument): void {
   doc.y = savedY;
 }
 
-function truncateText(text: string, maxLen = 220): string {
-  const cleaned = text.replace(/\r\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
-  if (cleaned.length <= maxLen) return cleaned;
-  const sliced = cleaned.slice(0, maxLen);
-  const lastSpace = sliced.lastIndexOf(' ');
-  return `${(lastSpace > maxLen * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}...`;
+function normalizePdfText(text: string): string {
+  return text.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export async function generateCalendarPdf(params: {
@@ -188,8 +184,10 @@ export async function generateCalendarPdf(params: {
 
         const titleText = `${dateStr}${item.publishingTime ? ` • ${item.publishingTime}` : ''}  —  ${item.title}`;
         const badgeText = `${item.contentType} | ${item.publishingStatus.replace('_', ' ')}`;
-        const briefText = item.description ? `Brief: ${truncateText(item.description, 220)}` : '';
-        const captionText = item.caption ? `Caption: ${truncateText(item.caption, 220)}` : '';
+        const cleanedDescription = item.description ? normalizePdfText(item.description) : '';
+        const cleanedCaption = item.caption ? normalizePdfText(item.caption) : '';
+        const briefText = cleanedDescription ? `Brief: ${cleanedDescription}` : '';
+        const captionText = cleanedCaption ? `Caption: ${cleanedCaption}` : '';
 
         doc.font('Helvetica-Bold').fontSize(10);
         const titleHeight = doc.heightOfString(titleText, { width: titleWidth });
@@ -206,7 +204,7 @@ export async function generateCalendarPdf(params: {
         if (captionText) contentHeight += (briefText ? 4 : 6) + captionHeight;
         const cardHeight = Math.max(44, padTop + contentHeight + padBottom);
 
-        if (doc.y + cardHeight > doc.page.height - 48) {
+        if (doc.y > 110 && doc.y + cardHeight > doc.page.height - 48) {
           drawFooter(doc);
           doc.addPage();
           drawHeader(doc, 'MONTHLY CONTENT CALENDAR', `${client.businessName} • ${monthLabel}`);
