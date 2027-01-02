@@ -7,7 +7,8 @@ export type NotificationType =
   | 'TICKET_RESOLVED'
   | 'REPORT_PUBLISHED'
   | 'CALENDAR_AVAILABLE'
-  | 'INVOICE_UPLOADED';
+  | 'INVOICE_UPLOADED'
+  | 'ADMIN_BROADCAST';
 
 export interface INotification extends Document {
   userId: mongoose.Types.ObjectId;
@@ -35,6 +36,7 @@ const NotificationSchema = new Schema<INotification>(
         'REPORT_PUBLISHED',
         'CALENDAR_AVAILABLE',
         'INVOICE_UPLOADED',
+        'ADMIN_BROADCAST',
       ],
       required: true,
     },

@@ -41,6 +41,7 @@ export function ContentCalendarPage() {
   const [year, setYear] = useState(now.getFullYear());
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [regionFilter, setRegionFilter] = useState<'ALL' | 'KERALA' | 'KARNATAKA' | 'TAMIL_NADU' | 'INDIA' | 'CUSTOM'>('ALL');
 
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ContentItem | null>(null);
@@ -259,7 +260,27 @@ export function ContentCalendarPage() {
   };
 
   const items = calData?.items || [];
-  const specialDays = calData?.specialDays || [];
+  const allSpecialDays = calData?.specialDays || [];
+
+  const specialDays = allSpecialDays.filter((sd) => {
+    if (regionFilter === 'ALL') return true;
+    if (regionFilter === 'CUSTOM') return !sd.isPreset;
+    return sd.region === regionFilter;
+  });
+
+  const regionColor = (sd: SpecialDay) => {
+    if (!sd.isPreset) return { bg: '#e11d48', border: '#be123c', label: 'Custom', pill: 'bg-rose-50 border-rose-200 text-rose-900' };
+    switch (sd.region) {
+      case 'KERALA':
+        return { bg: '#059669', border: '#047857', label: 'Kerala', pill: 'bg-emerald-50 border-emerald-200 text-emerald-900' };
+      case 'KARNATAKA':
+        return { bg: '#d97706', border: '#b45309', label: 'Karnataka', pill: 'bg-amber-50 border-amber-200 text-amber-900' };
+      case 'TAMIL_NADU':
+        return { bg: '#7c3aed', border: '#6d28d9', label: 'Tamil Nadu', pill: 'bg-violet-50 border-violet-200 text-violet-900' };
+      default:
+        return { bg: '#2563eb', border: '#1d4ed8', label: 'India', pill: 'bg-blue-50 border-blue-200 text-blue-900' };
+    }
+  };
 
   const calendarEvents = [
     ...items.map((item) => ({
@@ -271,15 +292,18 @@ export function ContentCalendarPage() {
       editable: canEdit,
       extendedProps: { kind: 'item', item },
     })),
-    ...specialDays.map((sd) => ({
-      id: `sd-${sd._id}`,
-      title: `★ ${sd.title}`,
-      start: sd.date.slice(0, 10),
-      backgroundColor: '#e11d48',
-      borderColor: '#be123c',
-      editable: false,
-      extendedProps: { kind: 'special', specialDay: sd },
-    })),
+    ...specialDays.map((sd) => {
+      const rc = regionColor(sd);
+      return {
+        id: `sd-${sd._id}`,
+        title: `★ ${sd.title}`,
+        start: sd.date.slice(0, 10),
+        backgroundColor: rc.bg,
+        borderColor: rc.border,
+        editable: false,
+        extendedProps: { kind: 'special', specialDay: sd },
+      };
+    }),
   ];
 
   return (
@@ -314,7 +338,7 @@ export function ContentCalendarPage() {
             ))}
           </Select>
           <Select className="w-24" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {[2024, 2025, 2026, 2027].map((y) => (
+            {[2024, 2025, 2026, 2027, 2028].map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>
@@ -374,32 +398,72 @@ export function ContentCalendarPage() {
       </div>
 
       {/* Special Days Strip */}
-      {specialDays.length > 0 && (
-        <Card className="p-4">
-          <div className="text-xs font-semibold text-slate-700 mb-2">
-            Special Days in {getMonthName(month)} {year}
+      <Card className="p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold text-slate-700">
+            Special Days & Regional Festivals in {getMonthName(month)} {year}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {specialDays.map((sd) => (
-              <div
-                key={sd._id}
-                className="inline-flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-900"
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: 'ALL', label: 'All' },
+                { key: 'KERALA', label: 'Kerala' },
+                { key: 'KARNATAKA', label: 'Karnataka' },
+                { key: 'TAMIL_NADU', label: 'Tamil Nadu' },
+                { key: 'INDIA', label: 'National' },
+                { key: 'CUSTOM', label: 'Custom' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setRegionFilter(tab.key)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                  regionFilter === tab.key
+                    ? 'bg-zinc-900 text-white border-zinc-900'
+                    : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50'
+                }`}
               >
-                <span className="font-semibold">{formatDate(sd.date)}:</span>
-                <span>{sd.title}</span>
-                {canEdit && (
-                  <button
-                    onClick={() => deleteSpecialDayMutation.mutate(sd._id)}
-                    className="text-amber-700 hover:text-red-600 cursor-pointer"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
+                {tab.label}
+              </button>
             ))}
           </div>
-        </Card>
-      )}
+        </div>
+
+        {specialDays.length === 0 ? (
+          <div className="text-xs text-slate-500">
+            No special days for this filter in {getMonthName(month)} {year}.
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {specialDays.map((sd) => {
+              const rc = regionColor(sd);
+              return (
+                <div
+                  key={sd._id}
+                  title={sd.description || sd.title}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${rc.pill}`}
+                >
+                  <span className="font-semibold">{formatDate(sd.date)}:</span>
+                  <span>{sd.title}</span>
+                  <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-white/70 border border-current/15">
+                    {rc.label}
+                  </span>
+                  {canEdit && !sd.isPreset && (
+                    <button
+                      onClick={() => deleteSpecialDayMutation.mutate(sd._id)}
+                      className="hover:text-red-600 cursor-pointer font-bold"
+                      title="Remove custom special day"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
       {/* FullCalendar View (Month / Week / List) */}
       <Card className="p-4">
@@ -439,9 +503,15 @@ export function ContentCalendarPage() {
             if (canEdit) openCreateItem(info.dateStr);
           }}
           eventClick={(info) => {
-            const props = info.event.extendedProps as { kind: string; item?: ContentItem };
+            const props = info.event.extendedProps as { kind: string; item?: ContentItem; specialDay?: SpecialDay };
             if (props.kind === 'item' && props.item) {
               openEditItem(props.item);
+            } else if (props.kind === 'special' && props.specialDay) {
+              const sd = props.specialDay;
+              const tag = sd.region ? sd.region.replace('_', ' ') : 'Custom';
+              toast.info(`${sd.title} (${tag})`, {
+                description: sd.description || formatDate(sd.date),
+              });
             }
           }}
           height="auto"

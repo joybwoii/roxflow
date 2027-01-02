@@ -55,6 +55,9 @@ const GrowthRecordsPage = lazy(() =>
 const SharingHistoryPage = lazy(() =>
   import('./pages/SharingHistoryPage').then((m) => ({ default: m.SharingHistoryPage }))
 );
+const BroadcastMailPage = lazy(() =>
+  import('./pages/BroadcastMailPage').then((m) => ({ default: m.BroadcastMailPage }))
+);
 const TicketsPage = lazy(() =>
   import('./pages/TicketsPage').then((m) => ({ default: m.TicketsPage }))
 );
@@ -248,6 +251,14 @@ export function App() {
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
                   <SharingHistoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/broadcast"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <BroadcastMailPage />
                 </ProtectedRoute>
               }
             />

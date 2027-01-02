@@ -89,14 +89,18 @@ export interface ContentItem {
   notes?: string;
 }
 
+export type SpecialDayRegion = 'KERALA' | 'KARNATAKA' | 'TAMIL_NADU' | 'INDIA';
+
 export interface SpecialDay {
   _id: string;
-  clientId: string;
+  clientId?: string;
   title: string;
   date: string;
   month: number;
   year: number;
   category: string;
+  region?: SpecialDayRegion;
+  isPreset?: boolean;
   description?: string;
 }
 

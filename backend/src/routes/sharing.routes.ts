@@ -10,10 +10,14 @@ import { Client } from '../models/Client';
 import { ContentItem } from '../models/ContentItem';
 import { DocumentShareLog } from '../models/DocumentShareLog';
 import { IntegrationConfig } from '../models/IntegrationConfig';
+import { Invoice } from '../models/Invoice';
 import { PerformanceReport } from '../models/PerformanceReport';
 import { SpecialDay } from '../models/SpecialDay';
 import { logActivity } from '../services/activityLog.service';
+import { createNotifications } from '../services/notification.service';
 import { generateCalendarPdf, generatePerformanceReportPdf } from '../services/pdf.service';
+import { buildBroadcastEmailHtml, buildDocumentShareEmailHtml } from '../utils/emailTemplates';
+import { getRegionalSpecialDaysForMonth } from '../utils/regionalSpecialDays';
 
 const router = Router();
 
@@ -69,6 +73,85 @@ function signDocumentToken(payload: Omit<DocumentTokenPayload, 'purpose'>): stri
   });
 }
 
+function normalizeWhatsAppDigits(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, '');
+  // Normalize 10-digit Indian mobile numbers (starting with 6-9) to include country code 91
+  if (digits.length === 10 && /^[6-9]/.test(digits)) {
+    return `91${digits}`;
+  }
+  return digits;
+}
+
+async function resolveClientInvoiceNumber(clientId: mongoose.Types.ObjectId, month: number, year: number) {
+  const periodInvoice = await Invoice.findOne({
+    clientId,
+    billingMonth: month,
+    billingYear: year,
+  })
+    .select('invoiceNumber')
+    .lean();
+  if (periodInvoice?.invoiceNumber) return periodInvoice.invoiceNumber;
+
+  const latestInvoice = await Invoice.findOne({ clientId })
+    .sort({ billingYear: -1, billingMonth: -1, createdAt: -1 })
+    .select('invoiceNumber')
+    .lean();
+  return latestInvoice?.invoiceNumber || '';
+}
+
+async function sendConfiguredEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+  attachments?: Array<{ filename: string; content: Buffer }>;
+}): Promise<{ providerMessageId?: string }> {
+  const integrations = await getEffectiveIntegrations();
+  const fromHeader = `${integrations.email.senderName} <${
+    integrations.email.senderEmail?.includes('<')
+      ? integrations.email.senderEmail.split('<')[1].replace('>', '').trim()
+      : integrations.email.senderEmail || 'noreply@userox.com'
+  }>`;
+
+  if (integrations.email.provider === 'resend' && integrations.email.resendApiKey) {
+    const resend = new Resend(integrations.email.resendApiKey);
+    const result = await resend.emails.send({
+      from: fromHeader,
+      to: params.to,
+      subject: params.subject,
+      html: params.html,
+      attachments: params.attachments,
+    });
+    if (result.error) {
+      throw new Error(result.error.message);
+    }
+    return { providerMessageId: result.data?.id };
+  }
+
+  if (integrations.email.smtpHost && integrations.email.smtpUser && integrations.email.smtpPass) {
+    const transporter = nodemailer.createTransport({
+      host: integrations.email.smtpHost,
+      port: integrations.email.smtpPort || 587,
+      secure: (integrations.email.smtpPort || 587) === 465,
+      auth: {
+        user: integrations.email.smtpUser,
+        pass: integrations.email.smtpPass,
+      },
+    });
+    const info = await transporter.sendMail({
+      from: fromHeader,
+      to: params.to,
+      subject: params.subject,
+      html: params.html,
+      attachments: params.attachments,
+    });
+    return { providerMessageId: info.messageId };
+  }
+
+  throw new Error(
+    'Email provider not configured. Configure Resend or SMTP credentials in Admin Settings.'
+  );
+}
+
 async function buildDocumentBundle(params: {
   clientId: string;
   documentType: 'CONTENT_CALENDAR' | 'PERFORMANCE_REPORT';
@@ -84,7 +167,7 @@ async function buildDocumentBundle(params: {
   const monthName = MONTH_NAMES[params.month - 1] || String(params.month);
 
   if (params.documentType === 'CONTENT_CALENDAR') {
-    const [items, specialDays, cycle] = await Promise.all([
+    const [items, customSpecialDays, cycle] = await Promise.all([
       ContentItem.find({
         clientId: client._id,
         month: params.month,
@@ -94,13 +177,20 @@ async function buildDocumentBundle(params: {
         clientId: client._id,
         month: params.month,
         year: params.year,
-      }).sort({ date: 1 }),
+      })
+        .sort({ date: 1 })
+        .lean(),
       (await import('../models/ClientServiceCycle')).ClientServiceCycle.findOne({
         clientId: client._id,
         month: params.month,
         year: params.year,
       }).lean(),
     ]);
+
+    const specialDays = [
+      ...getRegionalSpecialDaysForMonth(params.year, params.month),
+      ...customSpecialDays.map((sd) => ({ ...sd, isPreset: false })),
+    ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
     const pdfBuffer = await generateCalendarPdf({
       client,
@@ -192,6 +282,9 @@ const shareRequestSchema = z.object({
   reportId: z.string().optional(),
   mode: z.enum(['auto', 'click_to_chat', 'cloud_api']).default('auto'),
   force: z.boolean().default(false),
+  recipientOverride: z.string().trim().optional(),
+  invoiceNumber: z.string().trim().optional(),
+  customNote: z.string().trim().optional(),
 });
 
 async function checkDuplicateShare(params: {
@@ -224,8 +317,9 @@ router.post('/whatsapp', requireRole('ADMIN', 'STAFF'), async (req, res, next) =
     }
 
     const bundle = await buildDocumentBundle(data);
-    const rawNumber = bundle.client.whatsappNumber || bundle.client.phone || '';
-    const digits = rawNumber.replace(/[^0-9]/g, '');
+    const rawNumber =
+      data.recipientOverride || bundle.client.whatsappNumber || bundle.client.phone || '';
+    const digits = normalizeWhatsAppDigits(rawNumber);
     if (!digits || digits.length < 7) {
       res.status(400).json({ message: 'Client does not have a valid WhatsApp/phone number' });
       return;
@@ -239,8 +333,11 @@ router.post('/whatsapp', requireRole('ADMIN', 'STAFF'), async (req, res, next) =
       reportId: data.reportId,
     });
 
+    const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
+    const requestOrigin = `${forwardedProto || req.protocol}://${forwardedHost || req.get('host')}`;
     const origin =
-      env.isProd && env.frontendUrl ? env.frontendUrl.replace(/\/$/, '') : `${req.protocol}://${req.get('host')}`;
+      env.isProd && env.frontendUrl ? env.frontendUrl.replace(/\/$/, '') : requestOrigin;
     const secureDownloadUrl = `${origin}/api/sharing/download?token=${encodeURIComponent(docToken)}`;
 
     const docLabel =
@@ -248,7 +345,8 @@ router.post('/whatsapp', requireRole('ADMIN', 'STAFF'), async (req, res, next) =
         ? `${bundle.monthName} ${data.year} Content Calendar`
         : `${bundle.monthName} ${data.year} Performance Report`;
 
-    const messageText = `Hello ${bundle.client.contactPerson},\n\nPlease find your ${docLabel} for ${bundle.client.businessName} prepared by Userox Innovations.\n\nSecure PDF Download Link:\n${secureDownloadUrl}\n\nRegards,\nUserox Innovations (Userox flow)`;
+    const customLine = data.customNote ? `\n\n${data.customNote}` : '';
+    const messageText = `Hello ${bundle.client.contactPerson || bundle.client.businessName},\n\nWarm greetings from Userox Innovations! Please find your ${docLabel} for ${bundle.client.businessName}.${customLine}\n\nSecure PDF Download Link:\n${secureDownloadUrl}\n\nKindly go through it and let us know if you need any changes or support.\n\nRegards,\nUserox Innovations (Userox flow)`;
 
     const integrations = await getEffectiveIntegrations();
     const useCloudApi =
@@ -389,7 +487,8 @@ router.post('/email', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
     }
 
     const bundle = await buildDocumentBundle(data);
-    if (!bundle.client.email) {
+    const recipientEmail = data.recipientOverride || bundle.client.email;
+    if (!recipientEmail) {
       res.status(400).json({ message: 'Client does not have a registered email address' });
       return;
     }
@@ -410,89 +509,37 @@ router.post('/email', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       }
     }
 
-    const subject = bundle.documentName;
-    const isCalendar = data.documentType === 'CONTENT_CALENDAR';
-    const htmlBody = `
-      <div style="font-family: Inter, Arial, sans-serif; color: #111827; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
-        <div style="background: #0f172a; color: #ffffff; padding: 20px 24px;">
-          <div style="font-size: 18px; font-weight: 700;">USEROX flow</div>
-          <div style="font-size: 11px; color: #94a3b8; letter-spacing: 0.08em;">USEROX INNOVATIONS</div>
-        </div>
-        <div style="padding: 24px;">
-          <p>Hello ${bundle.client.contactPerson},</p>
-          <p>Please find attached your <strong>${bundle.monthName} ${data.year} ${
-            isCalendar ? 'social media content calendar' : 'monthly performance report'
-          }</strong> prepared by Userox Innovations.</p>
-          <p>${
-            isCalendar
-              ? 'Please review the planned content for the month.'
-              : 'Please review your account performance summary, insights, and recommendations.'
-          }</p>
-          <p style="margin-top: 24px;">Regards,<br/><strong>Userox Innovations</strong></p>
-        </div>
-      </div>
-    `;
+    const invoiceNumber =
+      data.invoiceNumber ||
+      (await resolveClientInvoiceNumber(bundle.client._id, data.month, data.year));
 
-    const integrations = await getEffectiveIntegrations();
-    const fromHeader = `${integrations.email.senderName} <${
-      integrations.email.senderEmail?.includes('<')
-        ? integrations.email.senderEmail.split('<')[1].replace('>', '').trim()
-        : integrations.email.senderEmail || 'noreply@userox.com'
-    }>`;
+    const subject = invoiceNumber
+      ? `${bundle.documentName} | Invoice ${invoiceNumber}`
+      : bundle.documentName;
+
+    const htmlBody = buildDocumentShareEmailHtml({
+      contactPerson: bundle.client.contactPerson,
+      businessName: bundle.client.businessName,
+      clientCode: bundle.client.clientCode,
+      documentType: data.documentType,
+      monthName: bundle.monthName,
+      year: data.year,
+      invoiceNumber: invoiceNumber || undefined,
+      customNote: data.customNote,
+    });
 
     try {
-      let providerMessageId: string | undefined;
-
-      if (integrations.email.provider === 'resend' && integrations.email.resendApiKey) {
-        const resend = new Resend(integrations.email.resendApiKey);
-        const result = await resend.emails.send({
-          from: fromHeader,
-          to: bundle.client.email,
-          subject,
-          html: htmlBody,
-          attachments: [
-            {
-              filename: bundle.filename,
-              content: bundle.pdfBuffer,
-            },
-          ],
-        });
-        if (result.error) {
-          throw new Error(result.error.message);
-        }
-        providerMessageId = result.data?.id;
-      } else if (
-        integrations.email.smtpHost &&
-        integrations.email.smtpUser &&
-        integrations.email.smtpPass
-      ) {
-        const transporter = nodemailer.createTransport({
-          host: integrations.email.smtpHost,
-          port: integrations.email.smtpPort || 587,
-          secure: (integrations.email.smtpPort || 587) === 465,
-          auth: {
-            user: integrations.email.smtpUser,
-            pass: integrations.email.smtpPass,
+      const { providerMessageId } = await sendConfiguredEmail({
+        to: recipientEmail,
+        subject,
+        html: htmlBody,
+        attachments: [
+          {
+            filename: bundle.filename,
+            content: bundle.pdfBuffer,
           },
-        });
-        const info = await transporter.sendMail({
-          from: fromHeader,
-          to: bundle.client.email,
-          subject,
-          html: htmlBody,
-          attachments: [
-            {
-              filename: bundle.filename,
-              content: bundle.pdfBuffer,
-            },
-          ],
-        });
-        providerMessageId = info.messageId;
-      } else {
-        throw new Error(
-          'Email provider not configured. Configure Resend or SMTP credentials in Admin Settings.'
-        );
-      }
+        ],
+      });
 
       const log = await DocumentShareLog.create({
         clientId: bundle.client._id,
@@ -501,7 +548,7 @@ router.post('/email', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
         documentName: bundle.documentName,
         reportingMonth: data.month,
         reportingYear: data.year,
-        recipient: bundle.client.email,
+        recipient: recipientEmail,
         sharingMethod: 'EMAIL',
         deliveryStatus: 'SENT',
         providerMessageId,
@@ -518,7 +565,8 @@ router.post('/email', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
       });
 
       res.json({
-        message: `PDF emailed to ${bundle.client.email}`,
+        message: `PDF emailed to ${recipientEmail}`,
+        invoiceNumber: invoiceNumber || undefined,
         log,
       });
     } catch (sendErr: any) {
@@ -530,7 +578,7 @@ router.post('/email', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
         documentName: bundle.documentName,
         reportingMonth: data.month,
         reportingYear: data.year,
-        recipient: bundle.client.email,
+        recipient: recipientEmail,
         sharingMethod: 'EMAIL',
         deliveryStatus: 'FAILED',
         errorDetails: errMsg,
@@ -539,6 +587,180 @@ router.post('/email', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
 
       res.status(400).json({ message: errMsg, log });
     }
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Client sharing metadata (recipient info, latest invoice number, email readiness)
+router.get('/client-meta/:clientId/:year/:month', requireRole('ADMIN', 'STAFF'), async (req, res, next) => {
+  try {
+    const clientId = String(req.params.clientId);
+    const year = Number(req.params.year);
+    const month = Number(req.params.month);
+
+    const access = await assertClientAccess(req.user!, clientId);
+    if (!access.allowed) {
+      res.status(access.status || 403).json({ message: access.message });
+      return;
+    }
+
+    const client = await Client.findById(clientId).select(
+      'businessName contactPerson email phone whatsappNumber clientCode'
+    );
+    if (!client) {
+      res.status(404).json({ message: 'Client not found' });
+      return;
+    }
+
+    const [invoiceNumber, integrations] = await Promise.all([
+      resolveClientInvoiceNumber(client._id, month, year),
+      getEffectiveIntegrations(),
+    ]);
+
+    const emailConfigured = Boolean(
+      (integrations.email.provider === 'resend' && integrations.email.resendApiKey) ||
+        (integrations.email.smtpHost && integrations.email.smtpUser && integrations.email.smtpPass)
+    );
+
+    res.json({
+      meta: {
+        businessName: client.businessName,
+        contactPerson: client.contactPerson,
+        clientCode: client.clientCode,
+        email: client.email,
+        phone: client.phone,
+        whatsappNumber: client.whatsappNumber || client.phone || '',
+        invoiceNumber,
+        emailConfigured,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin-only Broadcast Email to Clients
+const broadcastSchema = z.object({
+  subject: z.string().min(2).max(200),
+  message: z.string().min(5).max(10000),
+  clientIds: z.array(z.string()).optional(),
+  sendToAllActive: z.boolean().default(true),
+  includeInactive: z.boolean().default(false),
+  createInAppNotification: z.boolean().default(true),
+});
+
+router.post('/broadcast', requireRole('ADMIN'), async (req, res, next) => {
+  try {
+    const data = broadcastSchema.parse(req.body);
+
+    const integrations = await getEffectiveIntegrations();
+    const emailConfigured = Boolean(
+      (integrations.email.provider === 'resend' && integrations.email.resendApiKey) ||
+        (integrations.email.smtpHost && integrations.email.smtpUser && integrations.email.smtpPass)
+    );
+    if (!emailConfigured) {
+      res.status(400).json({
+        message:
+          'Email provider not configured. Configure Resend or SMTP credentials in Admin Settings before sending broadcast emails.',
+      });
+      return;
+    }
+
+    const query: Record<string, unknown> = {};
+    if (data.clientIds && data.clientIds.length > 0 && !data.sendToAllActive) {
+      query._id = { $in: data.clientIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    } else if (!data.includeInactive) {
+      query.accountStatus = 'ACTIVE';
+    }
+
+    const clients = await Client.find(query).select(
+      'businessName contactPerson email userId accountStatus clientCode'
+    );
+    const targets = clients.filter((c) => Boolean(c.email && c.email.trim()));
+
+    if (targets.length === 0) {
+      res.status(400).json({ message: 'No matching clients with valid email addresses found.' });
+      return;
+    }
+
+    const results: Array<{
+      clientId: string;
+      businessName: string;
+      email: string;
+      status: 'SENT' | 'FAILED';
+      error?: string;
+    }> = [];
+
+    const notifyUserIds: string[] = [];
+
+    for (const client of targets) {
+      try {
+        const html = buildBroadcastEmailHtml({
+          contactPerson: client.contactPerson,
+          businessName: client.businessName,
+          subject: data.subject,
+          message: data.message,
+        });
+        await sendConfiguredEmail({
+          to: client.email,
+          subject: data.subject,
+          html,
+        });
+        results.push({
+          clientId: client._id.toString(),
+          businessName: client.businessName,
+          email: client.email,
+          status: 'SENT',
+        });
+        if (data.createInAppNotification && client.userId) {
+          notifyUserIds.push(client.userId.toString());
+        }
+      } catch (err: any) {
+        results.push({
+          clientId: client._id.toString(),
+          businessName: client.businessName,
+          email: client.email,
+          status: 'FAILED',
+          error: err?.message || 'Failed to send email',
+        });
+      }
+    }
+
+    if (data.createInAppNotification && notifyUserIds.length > 0) {
+      await createNotifications({
+        userIds: notifyUserIds,
+        type: 'ADMIN_BROADCAST',
+        title: data.subject,
+        message: data.message.slice(0, 240),
+        link: '/client',
+      });
+    }
+
+    const sentCount = results.filter((r) => r.status === 'SENT').length;
+    const failedCount = results.length - sentCount;
+
+    await logActivity({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      action: 'ADMIN_BROADCAST_EMAIL',
+      entityType: 'ClientBroadcast',
+      entityId: req.user!.id,
+      details: {
+        subject: data.subject,
+        totalTargets: results.length,
+        sentCount,
+        failedCount,
+      },
+    });
+
+    res.json({
+      message: `Broadcast completed: ${sentCount} sent, ${failedCount} failed.`,
+      totalTargets: results.length,
+      sentCount,
+      failedCount,
+      results,
+    });
   } catch (err) {
     next(err);
   }

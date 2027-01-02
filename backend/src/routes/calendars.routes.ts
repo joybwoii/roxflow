@@ -9,6 +9,7 @@ import { SpecialDay } from '../models/SpecialDay';
 import { logActivity } from '../services/activityLog.service';
 import { createNotifications } from '../services/notification.service';
 import { generateCalendarPdf } from '../services/pdf.service';
+import { getRegionalSpecialDaysForMonth, SpecialDayRegion } from '../utils/regionalSpecialDays';
 import { calculateClientMonthlyMetrics } from './clients.routes';
 
 const router = Router();
@@ -51,15 +52,31 @@ router.get('/:clientId/:year/:month', async (req, res, next) => {
     if (req.query.contentType) itemQuery.contentType = req.query.contentType;
     if (req.query.publishingStatus) itemQuery.publishingStatus = req.query.publishingStatus;
 
-    const [items, specialDays, metrics] = await Promise.all([
+    const regionsParam = req.query.regions ? String(req.query.regions) : '';
+    const requestedRegions = regionsParam
+      ? (regionsParam
+          .split(',')
+          .map((r) => r.trim().toUpperCase())
+          .filter((r): r is SpecialDayRegion =>
+            ['KERALA', 'KARNATAKA', 'TAMIL_NADU', 'INDIA'].includes(r)
+          ))
+      : undefined;
+
+    const [items, customSpecialDays, metrics] = await Promise.all([
       ContentItem.find(itemQuery)
         .populate('assignedStaff', 'name email')
         .sort({ publishingDate: 1 }),
-      SpecialDay.find({ clientId, year, month }).sort({ date: 1 }),
+      SpecialDay.find({ clientId, year, month }).sort({ date: 1 }).lean(),
       calculateClientMonthlyMetrics(clientId, month, year),
     ]);
 
-    res.json({ calendar, items, specialDays, metrics });
+    const presetSpecialDays = getRegionalSpecialDaysForMonth(year, month, requestedRegions);
+    const mergedSpecialDays = [
+      ...presetSpecialDays,
+      ...customSpecialDays.map((sd) => ({ ...sd, isPreset: false })),
+    ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    res.json({ calendar, items, specialDays: mergedSpecialDays, metrics });
   } catch (err) {
     next(err);
   }
@@ -540,11 +557,16 @@ router.get('/:clientId/:year/:month/pdf', async (req, res, next) => {
       return;
     }
 
-    const [items, specialDays, metrics] = await Promise.all([
+    const [items, customSpecialDays, metrics] = await Promise.all([
       ContentItem.find({ clientId, year, month }).sort({ publishingDate: 1 }),
-      SpecialDay.find({ clientId, year, month }).sort({ date: 1 }),
+      SpecialDay.find({ clientId, year, month }).sort({ date: 1 }).lean(),
       calculateClientMonthlyMetrics(clientId, month, year, req.user!.role),
     ]);
+
+    const specialDays = [
+      ...getRegionalSpecialDaysForMonth(year, month),
+      ...customSpecialDays.map((sd) => ({ ...sd, isPreset: false })),
+    ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
     const pdfBuffer = await generateCalendarPdf({
       client,

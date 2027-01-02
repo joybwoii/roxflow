@@ -74,12 +74,20 @@ function normalizePdfText(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+export type CalendarSpecialDayInput = {
+  title: string;
+  date: Date | string;
+  category: string;
+  description?: string;
+  region?: string;
+};
+
 export async function generateCalendarPdf(params: {
   client: IClient;
   month: number;
   year: number;
   items: IContentItem[];
-  specialDays: ISpecialDay[];
+  specialDays: Array<ISpecialDay | CalendarSpecialDayInput>;
   totalDeliverables?: number;
 }): Promise<Buffer> {
   const { client, month, year, items, specialDays, totalDeliverables } = params;
@@ -135,11 +143,12 @@ export async function generateCalendarPdf(params: {
           month: 'short',
           year: 'numeric',
         });
+        const regionTag = 'region' in sd && sd.region ? `${String(sd.region).replace('_', ' ')} • ` : '';
         doc
           .font('Helvetica-Bold')
           .fontSize(9)
           .fillColor('#E11D48')
-          .text(`• ${dStr} — ${sd.title} (${sd.category})`, 48, undefined, { width: doc.page.width - 96 });
+          .text(`• ${dStr} — ${sd.title} (${regionTag}${sd.category})`, 48, undefined, { width: doc.page.width - 96 });
         if (sd.description) {
           doc
             .font('Helvetica')
