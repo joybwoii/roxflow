@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Calendar, CheckCircle2, Grid3X3, ShieldCheck, TrendingUp, UserCheck, Users } from 'lucide-react';
+import { Calendar, CheckCircle2, Grid3X3, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Button, Card, Input, Label } from '../components/ui';
 import { UserRole } from '../types';
@@ -154,33 +154,6 @@ export function LoginPage({ portalRole }: { portalRole?: UserRole }) {
                 {loading ? 'Signing in...' : 'Sign In to Userox flow'}
               </Button>
             </form>
-
-            {/* Portal switcher */}
-            <div className="mt-6 pt-5 border-t border-zinc-100">
-              <div className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-2.5 text-center">
-                Switch Portal
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <Link
-                  to="/admin/login"
-                  className="flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 py-2 font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" /> Admin
-                </Link>
-                <Link
-                  to="/staff/login"
-                  className="flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 py-2 font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
-                >
-                  <UserCheck className="h-3.5 w-3.5" /> Staff
-                </Link>
-                <Link
-                  to="/client/login"
-                  className="flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 py-2 font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
-                >
-                  <Users className="h-3.5 w-3.5" /> Client
-                </Link>
-              </div>
-            </div>
           </Card>
         </div>
       </div>
